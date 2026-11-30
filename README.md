@@ -124,7 +124,7 @@ The built addon is `bin/Release/netstandard2.1/EnemySyncRevamped.dll`.
 
 Enemy Sync Revamped is a fork of [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/) by **[Brothergaming52](https://github.com/Brothergaming52)** ([source code](https://github.com/Brothergaming52/EnemySyncing)). Brothergaming52 built the addon that brought shared enemies and the downed cocoon to Silksong co-op, and this project would not exist without that work.
 
-This fork rebuilds how enemies are synced, to fix problems players ran into (bosses vanishing for one player, arenas never finishing, enemies flying out of rooms, missing minions). It is published as a separate package since some of the changes follows my own flavor of how the enemy sync should behave and how to evolve from there, the original stays available as it is.
+This fork rebuilds how enemies are synced, to fix problems players ran into (bosses vanishing for one player, arenas never finishing, enemies flying out of rooms, missing minions). It is published as a separate package because some changes reflect my own idea of how enemy sync should behave and grow. The original stays available as it is.
 
 ## Credits
 

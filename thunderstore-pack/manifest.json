@@ -2,7 +2,7 @@
   "name": "Enemy_Sync_Revamped",
   "version_number": "1.0.0",
   "website_url": "https://github.com/LeanZo/enemy-sync-revamped",
-  "description": "SSMP co-op: enemies and bosses are shared between players, with the same health, attacks, summons and kills on every screen. Downed players can be revived by teammates. Fork of BasicEnemySync. Every player needs it.",
+  "description": "SSMP co-op: enemies and bosses are shared between players, with the same health, attacks, summons and kills on every screen. Downed players can be revived by teammates. Every player needs it.",
   "dependencies": [
     "BepInEx-BepInExPack_Silksong-5.4.2304",
     "SSMP-SSMP-0.3.1"

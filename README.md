@@ -2,14 +2,6 @@
 
 An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) that makes players in the same room fight the same enemies. Enemies move, attack, take damage and die the same way on everyone's screen. It also adds a downed state: if you take a lethal hit while a teammate is still standing, you become a cocoon that they can hit to bring you back.
 
-## Based on BasicEnemySync
-
-Enemy Sync Revamped is a fork of [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/) by **[Brothergaming52](https://github.com/Brothergaming52)** ([source code](https://github.com/Brothergaming52/EnemySyncing)). Brothergaming52 built the first addon that brought shared enemies and the downed cocoon to Silksong co-op, and this project would not exist without that work. Thanks also to **FieryCGamingz**, who tested the original.
-
-This fork rebuilds how enemies are synced, to fix problems players ran into (bosses vanishing for one player, arenas never finishing, enemies flying out of rooms, missing minions). It is published as a separate package so the original stays available as it is.
-
-If you enjoy this addon, please consider supporting the original creator: [ko-fi.com/brothergaming52](https://ko-fi.com/brothergaming52) (and the original's tester: [ko-fi.com/fierycgamingz](https://ko-fi.com/fierycgamingz)).
-
 ## Features
 
 - **Shared enemies and bosses.** Position, health, attacks and deaths are the same for everyone in the room.
@@ -128,10 +120,16 @@ The built addon is `bin/Release/netstandard2.1/EnemySyncRevamped.dll`.
 | `Patches/` | Harmony patches on the game (hits and deaths, enemy state machines, player damage and control). |
 | `tests/` | Unit tests, and simulations where several players, the real server code and a bad network play boss fights, arenas, summons, handovers and revives against a simplified game. |
 
+## Based on BasicEnemySync
+
+Enemy Sync Revamped is a fork of [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/) by **[Brothergaming52](https://github.com/Brothergaming52)** ([source code](https://github.com/Brothergaming52/EnemySyncing)). Brothergaming52 built the addon that brought shared enemies and the downed cocoon to Silksong co-op, and this project would not exist without that work.
+
+This fork rebuilds how enemies are synced, to fix problems players ran into (bosses vanishing for one player, arenas never finishing, enemies flying out of rooms, missing minions). It is published as a separate package since some of the changes follows my own flavor of how the enemy sync should behave and how to evolve from there, the original stays available as it is.
+
 ## Credits
 
 - **[Brothergaming52](https://github.com/Brothergaming52)**: creator of the original [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/). [Ko-fi](https://ko-fi.com/brothergaming52)
-- **FieryCGamingz**: tester of the original addon. [Ko-fi](https://ko-fi.com/fierycgamingz)
+- **FieryCGamingz**: tester of the original addon.
 - **[Extremelyd1](https://github.com/Extremelyd1) and the SSMP contributors**: [SSMP](https://github.com/Extremelyd1/SSMP), which this addon builds on.
 - **Team Cherry**: Hollow Knight: Silksong.
 

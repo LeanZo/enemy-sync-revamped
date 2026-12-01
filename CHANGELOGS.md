@@ -1,48 +1,29 @@
 # Changelog
 
-All notable changes to the **SSMP Enemy Syncing Addon** will be documented in this file.
+## 1.0.0 (2026-11-30)
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+First release of Enemy Sync Revamped, a fork of [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/) 1.0.1 by Brothergaming52. The way enemies are synced was rebuilt. It does not work together with BasicEnemySync: every player needs Enemy Sync Revamped.
 
----
+### Fixed, compared to BasicEnemySync 1.0.1
 
-## [1.0.1] - 2026-08-18
-
-### Added
-- **Native BepInEx Plugin Loader (`EnemySyncingPlugin`)**:
-  - Registered as `bg52.enemysync.ssmp` with dependency on `ssmp`.
-  - Enables automatic addon discovery and seamless 1-click installation via Thunderstore / r2modman into `BepInEx/plugins/`.
-- **Boss Target HUD Indicators**:
-  - Dynamically changes the active boss's target player nametag to **Red** across UI Text, 3D TextMesh, and TextMeshPro components.
-  - Reverts back to original color when the boss switches targets or dies.
-- **Corpse Snapshot & Death Synchronization**:
-  - Added corpse position, rotation, and knockback velocity synchronization on enemy defeat.
-- **Scene Owner Death Verification**:
-  - Added `VerifyEnemyDieRequest` and `SceneOwnerNotify` packets to prevent phantom duplicate spawns and desyncs.
-- **Enhanced Projectile Synchronization**:
-  - Added projectile animation clip and `ScaleX` scale synchronization across network.
-- **Anti-Duplication Watchdog**:
-  - Background entity monitor to restore disabled alive entities and clean up dead entities across scenes.
-
-### Changed
-- Overhauled PlayMaker FSM distance and position overrides (`GetDistance`, `GetXDistance`, `GetYDistance`, `GetPosition`) for precise target tracking.
-- Improved Downed Cocoon mechanics, suicide keybind prompt UI, and team wipe resolution.
-
-### Fixed
-- Fixed desync where enemies would fail to register deaths from non-host clients.
-- Fixed boss targeting becoming stuck after player death or scene transitions.
-
----
-
-## [1.0.0] - 2026-07-26
+- Bosses and enemies killed by one player vanished for the others without their death animation, reward or arena door, leaving players stuck. Every player's game now runs the enemy's real death.
+- Arena and gauntlet enemies sometimes never appeared after their intro, so the arena never finished.
+- Enemies disappeared although nobody had killed them, for example after resting at a bench and coming back.
+- Enemies flew away, up out of the map or out of arenas, mostly when players entered a room together. Entering one by one is no longer needed.
+- Enemies could stay invisible or impossible to hit on one player's screen.
+- Boss minions (for example Moss Mother's) could be missing on one screen, hit a player while invisible, or ignore a teammate's hits.
+- Bosses could freeze for everyone after the player running them paused, went down, left or disconnected.
+- A boss's grab, roar or control lock aimed at one player could also catch other players.
+- Hits, deaths and health updates were lost when several happened close together.
+- After a revive, the health display could show more masks than the player really had.
+- Players could stay visible as cocoons on other screens after a team wipe.
 
 ### Added
-- **Initial Release of SSMP Enemy Syncing Addon**:
-  - Real-time position, rotation, and animation state synchronization for enemies and mini-bosses.
-  - Multi-phase boss state synchronization and PlayMaker FSM action mirroring.
-  - Proximity and FOV dynamic enemy authority claiming system.
-  - Host fallback simulation for unclaimed or out-of-range enemies.
-  - Co-op Downed Cocoon & Teammate Revive mechanics.
-  - Quick Map hold-to-give-up suicide action for trapped cocooned players.
-  - Team wipe check and coordinated respawns.
+
+- Enemies make the same random choices on every screen (attacks, falling rocks, number of minions). Host setting `RandomSync`.
+- Summoned and spawned enemies are shared, including for players who arrive mid-fight.
+- When the player running an enemy can no longer fight it, a nearby teammate takes over without the fight resetting.
+- Hitting a cocoon gives feedback: it squashes, flashes, shakes and makes a sound, and bursts open on revive.
+- Hazards move a cocoon back to safe ground. Revived players get 2 seconds of protection.
+- Host settings for enemy health scaling, cocoon health, revive health, boss target switching and random sync.
+- Automated tests, including simulations of several players on a bad connection.

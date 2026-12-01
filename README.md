@@ -1,167 +1,138 @@
-<div align="center">
+# Enemy Sync Revamped
 
-# ✦ SSMP Enemy Syncing Addon ✦
+An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) that makes players in the same room fight the same enemies. Enemies move, attack, take damage and die the same way on everyone's screen. It also adds a downed state: if you take a lethal hit while a teammate is still standing, you become a cocoon that they can hit to bring you back.
 
-### Comprehensive Enemy, Boss & Revive Syncing for Hollow Knight: Silksong Multiplayer (SSMP)
+## Features
 
-[![Version](https://img.shields.io/badge/version-1.0.1-blueviolet?style=for-the-badge)](https://github.com/Brothergaming52/EnemySyncing/releases)
-[![Game](https://img.shields.io/badge/game-Hollow%20Knight:%20Silksong-red?style=for-the-badge)](https://www.teamcherry.com.au/)
-[![SSMP](https://img.shields.io/badge/SSMP-Silksong%20Multiplayer-orange?style=for-the-badge&logo=github)](https://github.com/Extremelyd1/SSMP)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/brothergaming52)
+- **Shared enemies and bosses.** Position, health, attacks and deaths are the same for everyone in the room.
+- **Kills count for everyone.** When anyone kills an enemy, it dies on every screen, with its death animation, drops, journal entry, boss reward and arena door.
+- **Everyone's hits count.** Hit an enemy and the damage applies for everyone. By default enemies get extra health for each extra player (the host can change or turn this off).
+- **Shared summons.** Minions and other enemies created during a fight are the same enemy for everyone, including for a player who walks in mid-fight.
+- **Same random choices.** Enemies pick the same attacks, drop rocks in the same places and summon the same number of minions on every screen.
+- **Bosses switch targets.** Large enemies switch which player they chase every 12 to 18 seconds. The chased player's name turns red.
+- **Grabs and roars only hit their target.** A boss grabbing or roaring at one player does not also grab or stun another player across the room.
+- **Smooth handovers.** Each enemy is run by one player's game. If that player pauses, goes down, leaves the room or disconnects, a teammate's game takes over without the fight resetting.
+- **Downed and revive.** Instead of dying while a teammate is standing, you become a cocoon. Teammates hit it to revive you.
+- **Handles bad connections.** Late, lost or repeated network messages do not break the fight.
+- **No effect when you play alone.** When you are not connected to an SSMP server, the game behaves exactly as without the addon.
 
-**Real-Time Enemy Sync · Boss Phase Sync · Downed Cocoon System · Teammate Revives**
+## Requirements
 
----
+- Hollow Knight: Silksong
+- [BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/)
+- [SSMP](https://thunderstore.io/c/hollow-knight-silksong/p/SSMP/SSMP/) 0.3.1
+- **Every player, including the host, needs Enemy Sync Revamped, and the same version of it.**
+- Do not install it together with the original BasicEnemySync. If both are installed, Enemy Sync Revamped does not load.
 
-</div>
+## Installation
 
-## 🧩 What is SSMP Enemy Syncing Addon?
+### With a mod manager (recommended)
 
-**SSMP Enemy Syncing Addon** is an expansion mod for **[Hollow Knight: Silksong Multiplayer (SSMP)](https://github.com/Extremelyd1/SSMP)**. It enables complete, real-time multiplayer synchronization for all standard enemies, mini-bosses, and complex multi-phase bosses throughout Pharloom. 
+1. Install [r2modman](https://thunderstore.io/package/ebkr/r2modman/) or the [Thunderstore Mod Manager](https://www.overwolf.com/app/thunderstore-thunderstore_mod_manager).
+2. Choose **Hollow Knight: Silksong** and select or create a profile.
+3. Search for **Enemy Sync Revamped** in the online mods and install it. SSMP and BepInEx are installed with it.
+4. If BasicEnemySync is in the profile, uninstall it.
+5. Start the game with **Start modded**.
 
-In addition to enemy synchronization, it introduces a **Co-op Downed & Cocoon Revive System**, allowing teammates to rescue each other in battle!
+### Manual installation
 
-> [!WARNING]
-> ### ⚠️ Work in Progress & Development Disclaimer
-> **This mod is still actively in development and is not perfect.** You may encounter desyncs, glitches, or **game-breaking bugs** during multiplayer sessions.
-> 
-> Please back up your save files, report bugs on the [GitHub Issues](https://github.com/Brothergaming52/EnemySyncing/issues) page, and share your feedback!
+1. Download [BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/) and extract it into the game folder, so that the `BepInEx` folder and `winhttp.dll` are next to `Hollow Knight Silksong.exe`. Start the game once and close it.
+2. Install [SSMP](https://thunderstore.io/c/hollow-knight-silksong/p/SSMP/SSMP/) 0.3.1 by putting its files in `BepInEx\plugins\SSMP\`.
+3. Create the folder `BepInEx\plugins\EnemySyncRevamped\` and put `EnemySyncRevamped.dll` in it.
 
+The game folder is usually `C:\Program Files (x86)\Steam\steamapps\common\Hollow Knight Silksong`.
 
----
+## Playing
 
-## ✨ What's New in v1.0.1
+1. One player hosts an SSMP server and the others join it, as usual with SSMP.
+2. Go to the same room. Enemies there are shared automatically.
 
-- 🔌 **Native BepInEx Plugin Integration:** Added `EnemySyncingPlugin` entry point (`bg52.enemysync.ssmp`) allowing the mod to be loaded directly by BepInEx and managed via Thunderstore / r2modman seamlessly.
-- 🎯 **Boss Aggro & Target HUD Indicators:** When a boss targets a player in combat, that player's nametag dynamically turns red, giving immediate tactical feedback to teammates.
-- 💀 **Corpse Snapshot & Death Sync:** Enemy deaths now synchronize exact knockback velocity, position, rotation, and attack angles across all clients.
-- 🛡️ **Scene Owner Death Verification:** Implemented authoritative death validation (`VerifyEnemyDieRequest`) to prevent client-side desync and duplicate phantom enemies.
-- 🏹 **Enhanced Projectile Synchronization:** Added support for projectile animation clip states, custom scaling (`ScaleX`), and improved trajectory tracking.
-- 🧠 **PlayMaker FSM Target Patches:** Overhauled FSM distance/position calculations (`GetDistance`, `GetXDistance`, `GetYDistance`, `GetPosition`) so enemies consistently navigate toward their active network target.
-- 🔄 **Anti-Duplication & Desync Recovery:** Background watchdog monitors and restores missing scene enemies while cleaning up stale or dead entities.
+### Downed and revive
 
----
+1. If you take a lethal hit while a teammate is standing in the same room, you become a cocoon instead of dying. You lose no health from that hit.
+2. Teammates hit your cocoon with any attack to break it open.
+3. You come back with 1 mask (the host can change this) and 2 seconds of protection.
+4. If everyone in the room is down, or you hold the **Quick Map** key (`TAB` by default) to give up, you die normally and respawn at your bench.
 
-## ⚡ Core Features
+Hazards such as spikes, acid and pits cannot finish off a cocoon: it is moved back to safe ground.
 
-### ⚔️ Complete Network Synchronization
+## Settings
 
-| Feature | Description |
+The settings file is `BepInEx\config\leanzo.enemysyncrevamped.cfg`. It is created the first time you start the game with the addon. Settings marked *host* are taken from the host's file and used for everyone.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ExtraEnemyHealthPerPlayer` *(host)* | `1` | Extra enemy health for each additional player in the room. `1` means two players face twice the health. `0` turns it off. |
+| `CocoonEnabled` *(host)* | `true` | Turns the downed cocoon on or off. |
+| `CocoonHealth` *(host)* | `25` | How much damage a cocoon must take from teammates to revive the player. |
+| `ReviveHealth` *(host)* | `1` | Masks a player has after being revived. |
+| `BossTargetRotation` *(host)* | `true` | Large enemies switch between players. |
+| `RandomSync` *(host)* | `true` | Enemies make the same random choices on every screen. Only turn this off if an enemy behaves strangely with it. |
+| `GiveUpHoldSeconds` | `1.5` | How long to hold the give-up key while downed. |
+| `VerboseLogging` | `false` | Writes detailed sync information to the log. Useful when reporting a problem. |
+
+### Controls
+
+| Action | How |
 |---|---|
-| **Transform & Animation** | Smooth interpolation for enemy position, rotation, scale, and active animation states |
-| **Damage & Health** | Synchronized health bars, damage tracking, Scene Owner death verification, and remote death triggers |
-| **Projectile Sync** | Synchronized enemy projectiles, spell attacks, custom scales, and spawned sub-objects |
-| **FSM & Boss Phases** | Syncs PlayMaker Finite State Machines (FSMs) & child state changes across multi-phase boss fights |
+| Revive a teammate | Hit their cocoon with any attack |
+| Give up while downed | Hold the Quick Map key (`TAB` by default, or its controller button) |
 
-### 👑 Dynamic Authority & Claiming System
+## Known limitations
 
-- **Proximity & FOV Claiming:** The nearest player looking at an enemy automatically claims authority to control its AI and movement.
-- **Boss Target Highlighting:** Players currently targeted by active bosses are highlighted with a red username tag.
-- **Host Fallback:** Unclaimed or distant enemies cleanly fall back to host-side simulation to eliminate desync.
-- **Auto-Spawner for Missing Enemies:** Automatically instantiates missing scene prefabs for late-joining players.
+- **Different save progress.** If one player has already beaten a boss and the other has not, only the player whose save still has the boss can see and fight it.
+- **Drops and rewards are per player.** Everyone gets their own drops and rewards from a shared kill.
+- **Enemies nobody is near yet** run separately on each player's game until someone gets close. They line up as soon as one player's game takes them over.
+- **Some simple enemies** (some walkers and crawlers) make their own movement decisions on each screen. Their position is still corrected to match.
+- **Projectiles and falling rocks** are created by each player's own game. They usually land in the same places, but each player can only be hit by what is on their own screen.
+- **A minion your game did not create itself** appears about 1.5 seconds late on your screen.
+- **Bosses made of several separate parts** can occasionally lose a hit when different players' games run different parts.
+- **Joining a fight already in progress** skips the boss music and title.
+- **Testing.** The sync logic is covered by automated tests that simulate several players and bad connections, but it has had little testing in the real game so far. Please report problems.
 
-### 🕸️ Downed & Cocoon Revive System
+## Reporting a problem
 
-- **Multiplayer Downed State:** Upon taking fatal damage, players enter a protective **Cocoon state** instead of instantly dying.
-- **Teammate Revives:** Nearby teammates can strike a fallen player's cocoon with their weapon to break them free and revive them back into action.
-- **Hazard Auto-Settling:** Cocoons falling into spikes or environmental hazards automatically settle onto the nearest safe ground.
-- **Hold-to-Suicide Action:** Stuck or isolated players can hold their **Quick Map key** (default: `TAB` / Controller equivalent) to surrender and respawn.
-- **Team-Wipe Logic:** If all players in the active scene are cocooned simultaneously, the mod triggers a synchronized native team defeat.
+1. In the settings file, set `VerboseLogging = true`.
+2. Play until the problem happens again.
+3. Open an issue on [GitHub](https://github.com/LeanZo/enemy-sync-revamped/issues). Describe what happened, in which room or boss fight, and attach `BepInEx\LogOutput.log` from each player if you can.
 
----
+## Building from source
 
-## 🎮 How It Works
-
-```
-1. Take Fatal Damage  →  Player enters Cocoon State (Invulnerable to hazards)
-2. Teammate Hits      →  Striking the cocoon reduces HP & breaks player free!
-3. Team Wipe Check    →  If everyone is downed → Sync'd team defeat & respawn
-```
-
----
-
-## 📥 Installation Guide
-
-### Via Thunderstore / r2modman (Recommended)
-1. Install **SSMP Enemy Syncing Addon** directly through the **Thunderstore Mod Manager** or **r2modman**.
-2. Launch the game via the mod manager.
-
-### Manual Installation
-1. **Prerequisites:**
-   - **Hollow Knight: Silksong**
-   - **[BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/)**
-   - **[SSMP (Silksong Multiplayer)](https://github.com/Extremelyd1/SSMP)**
-2. **Install Addon:**
-   - Extract `EnemySyncing.dll` into your BepInEx plugins directory:
-     `path\to\Hollow Knight Silksong\BepInEx\plugins\EnemySyncing\` (or inside `BepInEx\plugins\SSMP\`).
-3. **Run the Game:**
-   - Launch Silksong. BepInEx and SSMP will automatically load `EnemySyncing.dll`.
-   - **Note:** Both Host and joining clients must have `EnemySyncing` installed.
-
----
-
-## ⚙️ Keybinds & Controls
-
-| Action | Control |
-|---|---|
-| **Revive Teammate** | Melee Attack (`Nail / Needle`) on a remote player's Cocoon |
-| **Cocoon Suicide / Give Up** | Hold **Quick Map Key** (Default: `TAB` or Controller Button) while cocooned |
-
----
-
-## 🛠️ Building from Source
-
-### Requirements
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download) or later
-- Visual Studio 2022 / JetBrains Rider / VS Code
-
-### Steps
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/Brothergaming52/EnemySyncing.git
-cd EnemySyncing
+git clone https://github.com/LeanZo/enemy-sync-revamped.git
+cd enemy-sync-revamped
 
-# 2. Build the solution
-dotnet build EnemySyncing.csproj -c Release
+# Build the addon
+dotnet build EnemySyncRevamped.csproj -c Release
+
+# Run the tests (unit tests and multiplayer simulations)
+dotnet test tests/EnemySyncRevamped.Tests/EnemySyncRevamped.Tests.csproj
 ```
 
-The compiled binary will be placed in `bin/Release/netstandard2.1/EnemySyncing.dll`.
+The built addon is `bin/Release/netstandard2.1/EnemySyncRevamped.dll`.
 
----
+| Folder | Contents |
+|---|---|
+| `Core/` | The sync logic, with no game code: network messages, the server that decides who runs each enemy, the client-side enemy sync, summon matching, random-number sync and the cocoon rules. |
+| `Client/` | The in-game side: connects the logic to the game (enemy registration, movement, cocoon visuals and sounds). |
+| `Patches/` | Harmony patches on the game (hits and deaths, enemy state machines, player damage and control). |
+| `tests/` | Unit tests, and simulations where several players, the real server code and a bad network play boss fights, arenas, summons, handovers and revives against a simplified game. |
 
-## 🙌 Credits & Acknowledgements
+## Based on BasicEnemySync
 
-- **Brothergaming52** – Creator & Lead Developer
-- **FieryCGamingz** – Addon Tester & Quality Assurance
+Enemy Sync Revamped is a fork of [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/) by **[Brothergaming52](https://github.com/Brothergaming52)** ([source code](https://github.com/Brothergaming52/EnemySyncing)). Brothergaming52 built the addon that brought shared enemies and the downed cocoon to Silksong co-op, and this project would not exist without that work.
 
----
+This fork rebuilds how enemies are synced, to fix problems players ran into (bosses vanishing for one player, arenas never finishing, enemies flying out of rooms, missing minions). It is published as a separate package because some changes reflect my own idea of how enemy sync should behave and grow. The original stays available as it is.
 
-## ☕ Support the Project
+## Credits
 
-<div align="center">
+- **[Brothergaming52](https://github.com/Brothergaming52)**: creator of the original [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/). [Ko-fi](https://ko-fi.com/brothergaming52)
+- **FieryCGamingz**: tester of the original addon.
+- **[Extremelyd1](https://github.com/Extremelyd1) and the SSMP contributors**: [SSMP](https://github.com/Extremelyd1/SSMP), which this addon builds on.
+- **Team Cherry**: Hollow Knight: Silksong.
 
-If this addon improved your Silksong co-op experience, consider supporting the development & testing team!
+## License
 
-[![Brothergaming52 Ko-fi](https://img.shields.io/badge/Brothergaming52-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/brothergaming52)
-[![FieryCGamingz Ko-fi](https://img.shields.io/badge/FieryCGamingz%20(Tester)-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/fierycgamingz)
-
-**[ko-fi.com/brothergaming52](https://ko-fi.com/brothergaming52)** · **[ko-fi.com/fierycgamingz](https://ko-fi.com/fierycgamingz)**
-
-</div>
-
----
-
-## 📜 License
-
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-<div align="center">
-
-**Made with ❤️ by Brothergaming52**
-
-[SSMP Project](https://github.com/Extremelyd1/SSMP) · [Ko-fi](https://ko-fi.com/brothergaming52) · [GitHub Repo](https://github.com/Brothergaming52/EnemySyncing)
-
-</div>
+[MIT](LICENSE). The original copyright notice of BasicEnemySync is kept.

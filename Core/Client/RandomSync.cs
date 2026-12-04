@@ -53,6 +53,9 @@ public sealed class RandomSync {
     /// <summary>Scopes currently open (for tests).</summary>
     public int Depth => _scopes.Count;
 
+    /// <summary>The game's random numbers come from a synced state right now.</summary>
+    public bool InSeededState => _seededOpen > 0;
+
     /// <summary>Before a state's actions run. Seed 0: the game's own sequence.</summary>
     public void BeginEntry(FsmSlot? slot, uint seed) {
         if (slot != null) {

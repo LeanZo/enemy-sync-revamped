@@ -144,6 +144,21 @@ public sealed class SimEnemy : IEnemyBody {
         if (FlashEvent != null) Fsm.SendEvent(FlashEvent);
     }
 
+    /// <summary>How many ticks of a teammate's poison this copy showed or will show.</summary>
+    public int ShownPoison;
+
+    public void ShowDamageEffect(uint effect, int ticks) => ShownPoison += ticks;
+
+    /// <summary>Poison or gas of this game's player: hurts now and then, without going through the hit code.</summary>
+    public void GamePoison(int ticks, int damage) {
+        _client.Sync.ShareDamageEffect(Core, Fnv1a.Hash("Poison"), ticks);
+        for (int tick = 1; tick <= ticks; tick++) {
+            _client.After(tick, () => {
+                if (!Dead) Hp -= damage;
+            });
+        }
+    }
+
     #endregion
 
     #region Game behaviour (with the mod's hook points)

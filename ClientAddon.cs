@@ -8,7 +8,7 @@ namespace EnemySyncRevamped;
 /// <summary>SSMP client addon: wires SSMP's networking and player events to the enemy sync.</summary>
 public class ClientAddon : SSMP.Api.Client.ClientAddon {
     public const string AddonName = "EnemySyncRevamped";
-    public const string AddonVersion = "1.0.1";
+    public const string AddonVersion = "1.0.2";
 
     protected override string Name => AddonName;
     protected override string Version => AddonVersion;
@@ -34,6 +34,10 @@ public class ClientAddon : SSMP.Api.Client.ClientAddon {
         receiver.RegisterPacketHandler<FsmStatePacket>(PacketId.FsmState, client.OnFsmState);
         receiver.RegisterPacketHandler<DamagePacket>(PacketId.Damage, client.OnDamage);
         receiver.RegisterPacketHandler<HitEffectPacket>(PacketId.HitEffect, client.OnHitEffect);
+        receiver.RegisterPacketHandler<DamageEffectPacket>(PacketId.DamageEffect, client.OnDamageEffect);
+        receiver.RegisterPacketHandler<ToolPacket>(PacketId.Tool, client.Tools.OnTool);
+        receiver.RegisterPacketHandler<ToolSoundPacket>(PacketId.ToolSound, client.Tools.OnSound);
+        receiver.RegisterPacketHandler<VisitorPacket>(PacketId.Visitor, client.Visitor.OnTeammates);
         receiver.RegisterPacketHandler<EntityDeathPacket>(PacketId.EntityDeath, client.OnDeath);
         receiver.RegisterPacketHandler<EntityHpPacket>(PacketId.EntityHp, client.OnHp);
         receiver.RegisterPacketHandler<SpawnNoticePacket>(PacketId.SpawnNotice, client.OnSpawnNotice);
@@ -43,10 +47,8 @@ public class ClientAddon : SSMP.Api.Client.ClientAddon {
         var manager = clientApi.ClientManager;
         manager.ConnectEvent += EnemySync.OnConnected;
         manager.DisconnectEvent += EnemySync.OnDisconnected;
-        manager.PlayerLeaveSceneEvent += player => RemoteCocoons.OnPlayerGone(player.Id);
-        manager.PlayerDisconnectEvent += player => {
-            if (player != null) RemoteCocoons.OnPlayerGone(player.Id);
-        };
+        manager.PlayerLeaveSceneEvent += OnPlayerGone;
+        manager.PlayerDisconnectEvent += OnPlayerGone;
 
         EnemyRegistry.Init();
         EnemySync.Init();
@@ -61,5 +63,11 @@ public class ClientAddon : SSMP.Api.Client.ClientAddon {
         }
 
         Log.Info($"Client addon {AddonVersion} initialized");
+    }
+
+    private static void OnPlayerGone(IClientPlayer? player) {
+        if (player == null) return;
+        RemoteCocoons.OnPlayerGone(player.Id);
+        EnemySync.Client.Tools.OnPlayerGone(player.Id);
     }
 }

@@ -57,6 +57,7 @@ public sealed class EnemySyncServer {
     private readonly Dictionary<string, SceneRecord> _scenes = new(StringComparer.Ordinal);
     private long _enterCounter;
     private uint _cocoonSeq;
+    private uint _luck = NewLuck();
 
     public EnemySyncServer(
         IServerOutbox outbox,
@@ -86,6 +87,14 @@ public sealed class EnemySyncServer {
         /// <summary>Number of the newest status the player sent (their own count).</summary>
         public uint ClientCocoonSeq;
         public CocoonStatePacket? LastCocoon;
+
+        /// <summary>The boss who only turns up by luck comes in this player's game.</summary>
+        public bool VisitorComing;
+        public ushort VisitorSeq;
+
+        /// <summary>What the player was last told about the teammates' games.</summary>
+        public bool ToldVisitorComing;
+        public ushort ToldVisitorSeq;
     }
 
     private sealed class SceneRecord {
@@ -151,8 +160,10 @@ public sealed class EnemySyncServer {
             _outbox.Send(PacketId.Welcome, new WelcomePacket {
                 PlayerId = playerId,
                 ProtocolVersion = ProtocolInfo.Version,
-                Settings = _settings().Clone()
+                Settings = _settings().Clone(),
+                Luck = _luck
             }, playerId);
+            TellAboutVisitor();
         }
     }
 
@@ -161,14 +172,40 @@ public sealed class EnemySyncServer {
         lock (_lock) {
             _players.Clear();
             _scenes.Clear();
+            _luck = NewLuck();
         }
     }
+
+    private static uint NewLuck() => (uint)Guid.NewGuid().GetHashCode() | 1;
 
     public void HandlePlayerDisconnect(ushort playerId) {
         lock (_lock) {
             if (!_players.TryGetValue(playerId, out var player)) return;
             LeaveScene(player);
             _players.Remove(playerId);
+            TellAboutVisitor();
+        }
+    }
+
+    public void HandleVisitor(ushort playerId, VisitorPacket packet) {
+        lock (_lock) {
+            var player = GetOrCreatePlayer(playerId);
+            if ((short)(packet.Seq - player.VisitorSeq) <= 0) return;
+            player.VisitorSeq = packet.Seq;
+            player.VisitorComing = packet.Coming;
+            TellAboutVisitor();
+        }
+    }
+
+    /// <summary>Everyone learns whether the boss comes in a teammate's game, wherever they are.</summary>
+    private void TellAboutVisitor() {
+        foreach (var player in _players.Values) {
+            if (!player.Welcomed) continue;
+            bool coming = false;
+            foreach (var other in _players.Values) coming |= other.Id != player.Id && other.VisitorComing;
+            if (coming == player.ToldVisitorComing) continue;
+            player.ToldVisitorComing = coming;
+            _outbox.Send(PacketId.Visitor, new VisitorPacket { Seq = ++player.ToldVisitorSeq, Coming = coming }, player.Id);
         }
     }
 
@@ -474,6 +511,29 @@ public sealed class EnemySyncServer {
             foreach (ushort member in scene.Members) {
                 if (member != playerId && member != packet.AttackerId) _outbox.Send(PacketId.HitEffect, packet, member);
             }
+        }
+    }
+
+    /// <summary>Only what it looks like: the enemy's health is handled by damage packets.</summary>
+    public void HandleDamageEffect(ushort playerId, DamageEffectPacket packet) {
+        lock (_lock) {
+            if (TryGetRoom(playerId, out _, out var scene)) Relay(scene, playerId, PacketId.DamageEffect, packet);
+        }
+    }
+
+    public void HandleTool(ushort playerId, ToolPacket packet) {
+        lock (_lock) {
+            if (!TryGetRoom(playerId, out _, out var scene)) return;
+            packet.PlayerId = playerId;
+            Relay(scene, playerId, PacketId.Tool, packet);
+        }
+    }
+
+    public void HandleToolSound(ushort playerId, ToolSoundPacket packet) {
+        lock (_lock) {
+            if (!TryGetRoom(playerId, out _, out var scene)) return;
+            packet.PlayerId = playerId;
+            Relay(scene, playerId, PacketId.ToolSound, packet);
         }
     }
 

@@ -22,7 +22,12 @@ public enum PacketId : byte {
     EntityHp = 11,
     CocoonState = 12,
     CocoonHit = 13,
-    SpawnNotice = 14
+    SpawnNotice = 14,
+    DamageEffect = 15,
+    Tool = 16,
+    /// <summary>A boss who only turns up by luck comes in this game, or in a teammate's.</summary>
+    Visitor = 17,
+    ToolSound = 18
 }
 
 public enum ClaimReason : byte {
@@ -44,7 +49,7 @@ public enum CocoonStatus : byte {
 
 public static class ProtocolInfo {
     /// <summary>Bump whenever the wire format changes.</summary>
-    public const byte Version = 3;
+    public const byte Version = 5;
 
     public const ushort NoPlayer = ushort.MaxValue;
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
 using EnemySyncRevamped.Protocol;
 using EnemySyncRevamped.Server;
 using SSMP.Api.Server;
@@ -34,15 +35,22 @@ public class ServerAddon : SSMP.Api.Server.ServerAddon {
         }
     }
 
+    /// <summary>Milliseconds between checks for packets that had to wait their turn.</summary>
+    private const int FlushInterval = 15;
+
     private EnemySyncServer? _server;
+    private Timer? _flush;
 
     public override void Initialize(IServerApi serverApi) {
         _serverApi = serverApi;
         var sender = serverApi.NetServer.GetNetworkSender<PacketId>(this);
         var clock = Stopwatch.StartNew();
 
+        var outbox = new PacedOutbox(new Outbox(sender, message => Logger.Warn(message)), () => clock.Elapsed.TotalSeconds);
+        _flush = new Timer(_ => outbox.Flush(), null, FlushInterval, FlushInterval);
+
         _server = new EnemySyncServer(
-            new Outbox(sender, message => Logger.Warn(message)),
+            outbox,
             () => clock.Elapsed.TotalSeconds,
             id => {
                 var player = serverApi.ServerManager.GetPlayer(id);
@@ -63,6 +71,10 @@ public class ServerAddon : SSMP.Api.Server.ServerAddon {
         receiver.RegisterPacketHandler<FsmStatePacket>(PacketId.FsmState, server.HandleFsmState);
         receiver.RegisterPacketHandler<DamagePacket>(PacketId.Damage, server.HandleDamage);
         receiver.RegisterPacketHandler<HitEffectPacket>(PacketId.HitEffect, server.HandleHitEffect);
+        receiver.RegisterPacketHandler<DamageEffectPacket>(PacketId.DamageEffect, server.HandleDamageEffect);
+        receiver.RegisterPacketHandler<ToolPacket>(PacketId.Tool, server.HandleTool);
+        receiver.RegisterPacketHandler<ToolSoundPacket>(PacketId.ToolSound, server.HandleToolSound);
+        receiver.RegisterPacketHandler<VisitorPacket>(PacketId.Visitor, server.HandleVisitor);
         receiver.RegisterPacketHandler<EntityDeathPacket>(PacketId.EntityDeath, server.HandleDeath);
         receiver.RegisterPacketHandler<EntityHpPacket>(PacketId.EntityHp, server.HandleHp);
         receiver.RegisterPacketHandler<SpawnNoticePacket>(PacketId.SpawnNotice, server.HandleSpawnNotice);
@@ -70,9 +82,14 @@ public class ServerAddon : SSMP.Api.Server.ServerAddon {
         receiver.RegisterPacketHandler<CocoonHitPacket>(PacketId.CocoonHit, server.HandleCocoonHit);
 
         serverApi.ServerManager.PlayerDisconnectEvent += player => {
-            if (player != null) server.HandlePlayerDisconnect(player.Id);
+            if (player == null) return;
+            server.HandlePlayerDisconnect(player.Id);
+            outbox.Forget(player.Id);
         };
-        serverApi.ServerManager.ServerShutdownEvent += server.Reset;
+        serverApi.ServerManager.ServerShutdownEvent += () => {
+            server.Reset();
+            outbox.Clear();
+        };
 
         Logger.Info($"Enemy sync server {ClientAddon.AddonVersion} initialized");
     }

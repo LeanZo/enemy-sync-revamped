@@ -7,6 +7,7 @@ namespace EnemySyncRevamped.Client;
 internal sealed class SyncRunner : MonoBehaviour {
     private void Update() {
         Run("hero-gate", HeroGate.MarkIdle);
+        Run("game-pace", GamePace.Update);
         Run("enemy-sync", EnemySync.Update);
         Run("local-cocoon", LocalCocoon.Update);
         Run("remote-cocoons", RemoteCocoons.Update);
@@ -17,6 +18,9 @@ internal sealed class SyncRunner : MonoBehaviour {
     private void LateUpdate() {
         Run("runtime-spawns", RuntimeSpawns.ProcessQueue);
         Run("local-cocoon-late", LocalCocoon.LateUpdate);
+        Run("hand-tools", HandTools.Update);
+        Run("tools", EnemySync.Client.Tools.Update);
+        Run("send", Net.Flush);
     }
 
     private static void Run(string name, Action action) {

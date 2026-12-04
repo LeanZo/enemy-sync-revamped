@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EnemySyncRevamped.Core;
 using EnemySyncRevamped.Core.Client;
 using EnemySyncRevamped.Protocol;
 using SSMP.Networking.Packet;
@@ -23,7 +24,12 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     public CocoonStatusTracker Statuses { get; } = new();
     public SimRoom? Room { get; private set; }
     public bool Connected { get; private set; }
+    private readonly PacedQueue _sending;
     public bool Paused;
+
+    /// <summary>The game stands still (time stopped) while the mod keeps running.</summary>
+    public bool Frozen;
+    private readonly StallDetector _pace = new();
     public bool GiveUpHeld;
 
     /// <summary>Things that happened in this player's game (deaths, rewards, arena results...).</summary>
@@ -51,10 +57,12 @@ public sealed class SimClient : IClientHost, ICocoonHost {
         Name = name;
         Random = new Random(world.Random.Next());
         GameRandomSource = new SimGameRandom((uint)world.Random.Next());
+        Tyrant = new SimVisitor(this);
         Sync = new EnemySyncClient(this, world.Random.Next());
         Hero = new SimHero(this);
         Cocoon = new CocoonCore(this, Hero);
         Brain = new HeroBrain(this);
+        _sending = new PacedQueue(() => world.Now);
     }
 
     public void Record(string evt) => Events.Add(evt);
@@ -70,6 +78,7 @@ public sealed class SimClient : IClientHost, ICocoonHost {
 
     public void OnDisconnected() {
         Connected = false;
+        _sending.Clear();
         Sync.OnDisconnected();
         Cocoon.ForceReset("disconnected", regainControl: true);
         Statuses.ClearStates();
@@ -78,8 +87,12 @@ public sealed class SimClient : IClientHost, ICocoonHost {
 
     /// <summary>Same order as the game: the new scene loads (enemies registered), becomes active, the old one unloads.</summary>
     public void EnterRoom(RoomTemplate template, float x) {
+        // SSMP tells the others in the room.
+        foreach (var mate in TeammatesInRoom.ToList()) mate.Sync.Tools.OnPlayerGone(Id);
+
         var old = Room;
         Room = new SimRoom(this, template);
+        Tyrant.OnRoomLoaded(template.Name);
         Sync.ReplayEarlyPackets();
 
         Statuses.ClearStates();
@@ -98,6 +111,10 @@ public sealed class SimClient : IClientHost, ICocoonHost {
             case PacketId.FsmState: Sync.OnFsmState((FsmStatePacket)packet); break;
             case PacketId.Damage: Sync.OnDamage((DamagePacket)packet); break;
             case PacketId.HitEffect: Sync.OnHitEffect((HitEffectPacket)packet); break;
+            case PacketId.DamageEffect: Sync.OnDamageEffect((DamageEffectPacket)packet); break;
+            case PacketId.Tool: Sync.Tools.OnTool((ToolPacket)packet); break;
+            case PacketId.ToolSound: Sync.Tools.OnSound((ToolSoundPacket)packet); break;
+            case PacketId.Visitor: Sync.Visitor.OnTeammates((VisitorPacket)packet); break;
             case PacketId.EntityDeath: Sync.OnDeath((EntityDeathPacket)packet); break;
             case PacketId.EntityHp: Sync.OnHp((EntityHpPacket)packet); break;
             case PacketId.SpawnNotice: Sync.OnSpawnNotice((SpawnNoticePacket)packet); break;
@@ -112,8 +129,10 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     #region Frame
 
     public void Update(float dt) {
+        _pace.Tick(dt, Frozen ? 0 : dt);
+        if (Frozen) dt = 0;
         Hero.Update(dt);
-        Brain.Update(dt);
+        if (!Frozen) Brain.Update(dt);
         Room?.Update(dt);
         Sync.Update();
         Cocoon.Update(dt);
@@ -122,11 +141,16 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     public void LateUpdate() {
         Room?.LateUpdate();
         Cocoon.LateUpdate();
+        foreach (var tool in Tools) tool.Update(SimWorld.FrameTime);
+        Sync.Tools.Update();
+        _sending.Flush();
     }
 
     #endregion
 
     #region Helpers for scenarios
+
+    public void After(double delay, Action action) => _world.Schedule(delay, action);
 
     public SimEnemy Enemy(string key) => Room!.Enemies[key];
 
@@ -140,7 +164,7 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     public double Now => _world.Now;
     public bool IsConnected => Connected;
     public int RemotePlayersInRoom => TeammatesInRoom.Count();
-    public bool HeroCanFight => !Hero.Dead && !Cocoon.IsDown && !Paused;
+    public bool HeroCanFight => !Hero.Dead && !Cocoon.IsDown && !Paused && !_pace.Stalled;
 
     public bool TryGetHeroPosition(out float x, out float y) {
         x = Hero.X;
@@ -161,10 +185,38 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     }
 
     public void Send<T>(PacketId id, T packet) where T : IPacketData, new() {
-        if (Connected) _world.Net.Send(Id, SimNetwork.Server, id, packet, _world.Now);
+        if (Connected) _sending.Add(packet, () => _world.Net.Send(Id, SimNetwork.Server, id, packet, _world.Now));
     }
 
     public ISpawnedEnemy? CreateSpawn(uint prefabHash, float x, float y) => Room?.CreateForNetwork(prefabHash, x, y);
+
+    /// <summary>This player's own tools.</summary>
+    public readonly List<SimTool> Tools = new();
+
+    /// <summary>Every copy of a teammate's tool that was ever shown here.</summary>
+    public readonly List<SimToolCopy> ToolCopies = new();
+
+    public SimTool Throw(SimTool tool, bool poisoned = false) {
+        Tools.Add(tool);
+        Sync.Tools.Track(tool, Fnv1a.Hash(tool.Name), poisoned);
+        return tool;
+    }
+
+    public IToolCopy? CreateToolCopy(ushort player, uint prefab, bool poisoned) {
+        var copy = new SimToolCopy(player, prefab, poisoned);
+        ToolCopies.Add(copy);
+        return copy;
+    }
+
+    /// <summary>Sounds of teammates' tools heard here.</summary>
+    public readonly List<ToolSoundPacket> ToolSounds = new();
+
+    public void PlayToolSound(ToolSoundPacket sound) => ToolSounds.Add(sound);
+
+    /// <summary>The boss who only turns up by luck, in this player's game.</summary>
+    public readonly SimVisitor Tyrant;
+
+    public IVisitor Visitor => Tyrant;
 
     public void OnOwnerFrame(EnemyCore root) {
     }

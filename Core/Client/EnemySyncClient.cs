@@ -71,8 +71,17 @@ public sealed class EnemySyncClient {
 
     public SpawnTracker Spawns { get; }
 
+    /// <summary>The players' tools, shown to each other.</summary>
+    public ToolSync Tools { get; }
+
     /// <summary>Same random choices for enemies on every game (see <see cref="Client.RandomSync"/>).</summary>
     public RandomSync Random { get; }
+
+    /// <summary>Rooms that pick their enemies by luck pick the same ones on every game.</summary>
+    public SharedLuck Luck { get; } = new();
+
+    /// <summary>The boss who only turns up by luck turns up for everyone.</summary>
+    public SharedVisitor Visitor { get; }
 
     private readonly System.Random _seeds;
 
@@ -80,7 +89,9 @@ public sealed class EnemySyncClient {
     public EnemySyncClient(IClientHost host, int? seedSource = null) {
         Host = host;
         Spawns = new SpawnTracker(this);
+        Tools = new ToolSync(this);
         Random = new RandomSync(host.GameRandom);
+        Visitor = new SharedVisitor(this, host.Visitor);
         _seeds = new System.Random(seedSource ?? Environment.TickCount);
     }
 
@@ -111,6 +122,7 @@ public sealed class EnemySyncClient {
     public void OnConnected(bool isServerHost) {
         Welcomed = false;
         LocalId = ProtocolInfo.NoPlayer;
+        Visitor.Reset();
         Host.Send(PacketId.Hello, new HelloPacket { IsServerHost = isServerHost });
     }
 
@@ -121,6 +133,7 @@ public sealed class EnemySyncClient {
         }
         LocalId = packet.PlayerId;
         Settings = packet.Settings;
+        Luck.Set(Settings.RandomSync ? packet.Luck : 0);
         Welcomed = true;
         Host.Log($"Enemy sync active as player {packet.PlayerId}");
         AnnounceRoom(activeRoom);
@@ -135,6 +148,9 @@ public sealed class EnemySyncClient {
         _early.Clear();
         LocalId = ProtocolInfo.NoPlayer;
         Spawns.Reset();
+        Tools.Reset();
+        Luck.Set(0);
+        Visitor.Reset();
     }
 
     public void OnRoomChanged(string room) {
@@ -149,6 +165,7 @@ public sealed class EnemySyncClient {
         }
         _early.Clear();
         Spawns.Reset();
+        Tools.Reset();
         Host.Send(PacketId.SceneEnter, new SceneEnterPacket { Scene = CurrentRoom });
         Host.Verbose($"Entered room '{CurrentRoom}'");
     }
@@ -218,6 +235,13 @@ public sealed class EnemySyncClient {
         }
     }
 
+    /// <summary>A teammate poisoned, zapped or gassed an enemy: show it here too.</summary>
+    public void OnDamageEffect(DamageEffectPacket packet) {
+        var enemy = Get(packet.EntityId);
+        if (!Active || enemy == null || enemy.IsDeadNet || !enemy.Body.IsActive) return;
+        enemy.Body.ShowDamageEffect(packet.Effect, packet.Ticks);
+    }
+
     public void OnSpawnNotice(SpawnNoticePacket packet) {
         Spawns.OnNotice(packet);
     }
@@ -273,6 +297,17 @@ public sealed class EnemySyncClient {
         effect.GroupId = enemy.Root.Id;
         effect.AttackerId = ApplyingRemoteDamage ? _remoteAttacker : heroHit ? LocalId : ProtocolInfo.NoPlayer;
         Host.Send(PacketId.HitEffect, effect);
+    }
+
+    /// <summary>Something in this game is hurting the enemy over time (poison and similar). Teammates show it.</summary>
+    public void ShareDamageEffect(EnemyCore? enemy, uint effect, int ticks) {
+        if (!Active || enemy == null || enemy.IsDeadNet) return;
+        // Gas never "hits": without this, its damage would not count as this player's.
+        enemy.LastLocalHeroHitAt = Now;
+        if (!HasAudience) return;
+        Host.Send(PacketId.DamageEffect, new DamageEffectPacket {
+            EntityId = enemy.Id, Effect = effect, Ticks = (byte)Math.Min(byte.MaxValue, Math.Max(1, ticks))
+        });
     }
 
     public void AfterHit(EnemyCore? enemy, bool heroHit) {
@@ -422,6 +457,7 @@ public sealed class EnemySyncClient {
 
         if (now < _nextTick) return;
         _nextTick = now + TickInterval;
+        Visitor.Update();
 
         bool canFight = Host.HeroCanFight;
         bool hasHero = Host.TryGetHeroPosition(out float heroX, out float heroY);

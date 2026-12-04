@@ -27,7 +27,7 @@ internal static class Patch_HealthManager_TakeDamage {
 
         var plan = client.PlanHit(enemy, fromRemoteAvatar, heroHit);
         if (!plan.RunNative) return false;
-        if (plan.Forward && enemy != null) client.SendHit(enemy, ToPacket(hitInstance, __instance.transform));
+        if (plan.Forward && enemy != null) client.SendHit(enemy, ToPacket(hitInstance, __instance));
         if (client.SharesHitEffect(enemy) && HasHitEffect(__instance, hitInstance)) {
             client.ShareHitEffect(enemy!, ToEffect(hitInstance, __instance.transform), heroHit);
         }
@@ -66,24 +66,23 @@ internal static class Patch_HealthManager_TakeDamage {
         };
     }
 
-    private static DamagePacket ToPacket(in HitInstance hit, Transform target) {
+    private static DamagePacket ToPacket(in HitInstance hit, HealthManager hm) {
         return new DamagePacket {
-            Amount = hit.DamageDealt,
+            // With this player's upgrades: the owner's game only knows its own player's.
+            Amount = hm.ApplyDamageScaling(hit).DamageDealt,
             Multiplier = hit.Multiplier,
             // The direction the game itself uses for this hit (circle and movement-based hits
             // resolved here), so the owner judges blocking from the same side.
-            Direction = hit.GetActualDirection(target, HitInstance.TargetType.Regular),
+            Direction = hit.GetActualDirection(hm.transform, HitInstance.TargetType.Regular),
             MagnitudeMultiplier = hit.MagnitudeMultiplier,
             StunDamage = hit.StunDamage,
             AttackType = (byte)hit.AttackType,
             NailElement = (byte)hit.NailElement,
             SpecialType = (ushort)hit.SpecialType,
-            DamageScalingLevel = hit.DamageScalingLevel,
             EffectsType = (byte)hit.HitEffectsType,
             CanWeakHit = hit.CanWeakHit,
             CriticalHit = hit.CriticalHit,
-            NonLethal = hit.NonLethal,
-            IsUsingNeedleDamageMult = hit.IsUsingNeedleDamageMult
+            NonLethal = hit.NonLethal
         };
     }
 }

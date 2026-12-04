@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.2 (2026-12-04)
+
+Every player needs to update. Version 1.0.2 does not work together with older versions.
+
+### Added
+
+- Tools are shown to everyone: thrown pins, bombs and their explosions, traps, gas clouds, tools that stay in Hornet's hands (such as Delver's Drill) and more, including the poisoned look from the Pollip Pouch. Before, only the player who used the tool saw it.
+- Everyone hears the sounds of your tools.
+- Poison and other lasting effects on enemies are shown to everyone.
+
+### Fixed
+
+- In a busy fight, a player's game could lose its connection and leave the enemies frozen for everyone. The addon now sends less at once, which avoids the most likely cause.
+- If a player's game freezes or stops answering during a fight, a teammate's game takes over the enemies after a few seconds and the fight goes on.
+- Needle and tool upgrades of a player did not always count when another player's game ran the enemy.
+- Damage from gas was sometimes lost.
+- The Skull Tyrant could attack Bone Bottom in one player's game and not in the other's, because each game rolled this by luck. Now he comes for everyone who can still fight him there.
+- Some rooms pick their enemies by luck, so players could meet different enemies in the same room. Now everyone gets the same ones.
+
 ## 1.0.1 (2026-12-03)
 
 Every player needs to update. Version 1.0.1 does not work together with 1.0.0.

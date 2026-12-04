@@ -34,10 +34,14 @@ public sealed class WelcomePacket : ReliablePacket {
     public byte ProtocolVersion = ProtocolInfo.Version;
     public SyncSettings Settings = new();
 
+    /// <summary>All players get the same number, for picks the game leaves to luck. 0: none.</summary>
+    public uint Luck;
+
     public override void WriteData(IPacket packet) {
         packet.Write(PlayerId);
         packet.Write(ProtocolVersion);
         Settings.Write(packet);
+        packet.Write(Luck);
     }
 
     public override void ReadData(IPacket packet) {
@@ -45,6 +49,7 @@ public sealed class WelcomePacket : ReliablePacket {
         ProtocolVersion = packet.ReadByte();
         Settings = new SyncSettings();
         Settings.Read(packet);
+        Luck = packet.ReadUInt();
     }
 }
 
@@ -251,7 +256,6 @@ public sealed class DamagePacket : ReliablePacket {
     private const byte FlagCanWeakHit = 1;
     private const byte FlagCriticalHit = 2;
     private const byte FlagNonLethal = 4;
-    private const byte FlagNeedleMult = 8;
 
     public uint EntityId;
     public uint GroupId;
@@ -260,6 +264,8 @@ public sealed class DamagePacket : ReliablePacket {
     public ushort AttackerId = ProtocolInfo.NoPlayer;
 
     public bool Raw;
+
+    /// <summary>The attacker's needle and tool upgrades are already counted in.</summary>
     public int Amount;
     public float Multiplier = 1f;
     public float Direction;
@@ -268,7 +274,6 @@ public sealed class DamagePacket : ReliablePacket {
     public byte AttackType;
     public byte NailElement;
     public ushort SpecialType;
-    public int DamageScalingLevel;
 
     /// <summary>The game's strength of the hit's visuals (full, minimal, damage over time).</summary>
     public byte EffectsType;
@@ -276,7 +281,6 @@ public sealed class DamagePacket : ReliablePacket {
     public bool CanWeakHit;
     public bool CriticalHit;
     public bool NonLethal;
-    public bool IsUsingNeedleDamageMult;
 
     public override void WriteData(IPacket packet) {
         packet.Write(EntityId);
@@ -291,13 +295,11 @@ public sealed class DamagePacket : ReliablePacket {
         packet.Write(AttackType);
         packet.Write(NailElement);
         packet.Write(SpecialType);
-        packet.Write(DamageScalingLevel);
         packet.Write(EffectsType);
         byte flags = 0;
         if (CanWeakHit) flags |= FlagCanWeakHit;
         if (CriticalHit) flags |= FlagCriticalHit;
         if (NonLethal) flags |= FlagNonLethal;
-        if (IsUsingNeedleDamageMult) flags |= FlagNeedleMult;
         packet.Write(flags);
     }
 
@@ -314,13 +316,11 @@ public sealed class DamagePacket : ReliablePacket {
         AttackType = packet.ReadByte();
         NailElement = packet.ReadByte();
         SpecialType = packet.ReadUShort();
-        DamageScalingLevel = packet.ReadInt();
         EffectsType = packet.ReadByte();
         byte flags = packet.ReadByte();
         CanWeakHit = (flags & FlagCanWeakHit) != 0;
         CriticalHit = (flags & FlagCriticalHit) != 0;
         NonLethal = (flags & FlagNonLethal) != 0;
-        IsUsingNeedleDamageMult = (flags & FlagNeedleMult) != 0;
     }
 }
 
@@ -554,5 +554,163 @@ public sealed class CocoonHitPacket : ReliablePacket {
         AttackerId = packet.ReadUShort();
         Damage = packet.ReadUShort();
         Direction = packet.ReadFloat();
+    }
+}
+
+/// <summary>
+/// A player poisoned, zapped or gassed an enemy: everyone else in the room shows it on their copy.
+/// The damage itself comes only from that player's game.
+/// </summary>
+public sealed class DamageEffectPacket : ReliablePacket {
+    public uint EntityId;
+
+    /// <summary>Which effect (hash of the game's name for it).</summary>
+    public uint Effect;
+
+    /// <summary>How many times it hurts the enemy.</summary>
+    public byte Ticks;
+
+    public override void WriteData(IPacket packet) {
+        packet.Write(EntityId);
+        packet.Write(Effect);
+        packet.Write(Ticks);
+    }
+
+    public override void ReadData(IPacket packet) {
+        EntityId = packet.ReadUInt();
+        Effect = packet.ReadUInt();
+        Ticks = packet.ReadByte();
+    }
+}
+
+/// <summary>
+/// Where a player's tool is (a thrown pin, a bomb, its explosion) and how it looks. Everything is in
+/// each packet, so lost ones do not matter and players who arrive later see it too.
+/// </summary>
+public sealed class ToolPacket : IPacketData {
+    public bool IsReliable => false;
+    public bool DropReliableDataIfNewerExists => false;
+
+    public const byte FlagGone = 1;
+    public const byte FlagPoisoned = 2;
+
+    /// <summary>Filled in by the server.</summary>
+    public ushort PlayerId = ProtocolInfo.NoPlayer;
+
+    /// <summary>The player's number for this tool.</summary>
+    public ushort ToolId;
+
+    public ushort Seq;
+
+    /// <summary>Hash of the room's name.</summary>
+    public uint Room;
+
+    /// <summary>Hash of the name of the game object it is a copy of.</summary>
+    public uint Prefab;
+
+    public byte Flags;
+    public float X;
+    public float Y;
+    public float Z;
+    public float Rotation;
+    public float ScaleX = 1f;
+    public float ScaleY = 1f;
+
+    /// <summary>Which of its parts are shown and what they play (at most 255 bytes).</summary>
+    public byte[] Look = System.Array.Empty<byte>();
+
+    public void WriteData(IPacket packet) {
+        packet.Write(PlayerId);
+        packet.Write(ToolId);
+        packet.Write(Seq);
+        packet.Write(Room);
+        packet.Write(Prefab);
+        packet.Write(Flags);
+        packet.Write(X);
+        packet.Write(Y);
+        packet.Write(Z);
+        packet.Write(Rotation);
+        packet.Write(ScaleX);
+        packet.Write(ScaleY);
+        packet.Write((byte)Look.Length);
+        foreach (byte b in Look) packet.Write(b);
+    }
+
+    public void ReadData(IPacket packet) {
+        PlayerId = packet.ReadUShort();
+        ToolId = packet.ReadUShort();
+        Seq = packet.ReadUShort();
+        Room = packet.ReadUInt();
+        Prefab = packet.ReadUInt();
+        Flags = packet.ReadByte();
+        X = packet.ReadFloat();
+        Y = packet.ReadFloat();
+        Z = packet.ReadFloat();
+        Rotation = packet.ReadFloat();
+        ScaleX = packet.ReadFloat();
+        ScaleY = packet.ReadFloat();
+        Look = new byte[packet.ReadByte()];
+        for (int i = 0; i < Look.Length; i++) Look[i] = packet.ReadByte();
+    }
+}
+
+/// <summary>
+/// Client -> server: a boss who only turns up by luck comes in this player's game.
+/// Server -> client: he comes in at least one teammate's game.
+/// </summary>
+public sealed class VisitorPacket : ReliablePacket {
+    /// <summary>The sender's number for this news: a repeated or late packet must not bring back older news.</summary>
+    public ushort Seq;
+
+    public bool Coming;
+
+    public override void WriteData(IPacket packet) {
+        packet.Write(Seq);
+        packet.Write(Coming);
+    }
+
+    public override void ReadData(IPacket packet) {
+        Seq = packet.ReadUShort();
+        Coming = packet.ReadBool();
+    }
+}
+
+/// <summary>A sound a player's tool made. Late or lost ones are not worth repeating.</summary>
+public sealed class ToolSoundPacket : IPacketData {
+    public bool IsReliable => false;
+    public bool DropReliableDataIfNewerExists => false;
+
+    /// <summary>Filled in by the server.</summary>
+    public ushort PlayerId = ProtocolInfo.NoPlayer;
+
+    /// <summary>Hash of the room's name.</summary>
+    public uint Room;
+
+    /// <summary>Hash of the sound's name.</summary>
+    public uint Clip;
+
+    public float X;
+    public float Y;
+    public float Pitch = 1f;
+    public float Volume = 1f;
+
+    public void WriteData(IPacket packet) {
+        packet.Write(PlayerId);
+        packet.Write(Room);
+        packet.Write(Clip);
+        packet.Write(X);
+        packet.Write(Y);
+        packet.Write(Pitch);
+        packet.Write(Volume);
+    }
+
+    public void ReadData(IPacket packet) {
+        PlayerId = packet.ReadUShort();
+        Room = packet.ReadUInt();
+        Clip = packet.ReadUInt();
+        X = packet.ReadFloat();
+        Y = packet.ReadFloat();
+        Pitch = packet.ReadFloat();
+        Volume = packet.ReadFloat();
     }
 }

@@ -10,6 +10,9 @@ namespace EnemySyncRevamped.Client;
 internal static class Players {
     private const string ContainerPrefix = "Player Container";
 
+    /// <summary>Tools that SSMP throws for a teammate when players can hurt each other. They fly on their own.</summary>
+    private static readonly string[] SsmpTools = { "STRAIGHT PIN", "THREEFOLD PIN", "LONGPIN", "TACK" };
+
     public static IClientApi? Api;
 
     /// <summary>Teammates' downed status, as reported by the server.</summary>
@@ -36,12 +39,15 @@ internal static class Players {
         }
     }
 
-    /// <summary>The local player can engage enemies: alive, not downed and not paused.</summary>
+    /// <summary>The server lets players damage each other.</summary>
+    public static bool CanHurtEachOther => Api != null && Api.ClientManager.ServerSettings.IsPvpEnabled;
+
+    /// <summary>The local player can engage enemies: alive, not downed, not paused, and its game not frozen.</summary>
     public static bool LocalHeroCanFight {
         get {
             var hero = Hero;
             if (hero == null || hero.cState == null || hero.cState.dead) return false;
-            if (LocalCocoon.IsDown || IsPaused) return false;
+            if (LocalCocoon.IsDown || IsPaused || GamePace.Stalled) return false;
             return true;
         }
     }
@@ -106,12 +112,16 @@ internal static class Players {
         }
     }
 
-    /// <summary>True for any part of a remote player's avatar (SSMP "Player Container" hierarchy).</summary>
+    /// <summary>True for any part of a remote player's avatar (SSMP "Player Container" hierarchy) and its tools.</summary>
     public static bool IsRemotePlayerObject(GameObject? obj) {
         if (obj == null) return false;
         var t = obj.transform;
         for (int depth = 0; t != null && depth < 16; depth++, t = t.parent) {
-            if (t.name.StartsWith(ContainerPrefix, System.StringComparison.Ordinal)) return true;
+            string name = t.name;
+            if (name.StartsWith(ContainerPrefix, System.StringComparison.Ordinal)) return true;
+            foreach (string tool in SsmpTools) {
+                if (name.StartsWith(tool, System.StringComparison.Ordinal)) return true;
+            }
         }
         return false;
     }

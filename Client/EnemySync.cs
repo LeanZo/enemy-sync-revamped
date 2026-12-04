@@ -27,6 +27,7 @@ internal static class EnemySync {
 
     public static void OnWelcome(WelcomePacket packet) {
         Client.OnWelcome(packet, SceneManager.GetActiveScene().name);
+        RoomLuck.PickGroups();
     }
 
     public static void OnDisconnected() {
@@ -103,6 +104,12 @@ internal sealed class UnityClientHost : IClientHost {
     public void Send<T>(PacketId id, T packet) where T : IPacketData, new() => Net.Send(id, packet);
 
     public ISpawnedEnemy? CreateSpawn(uint prefabHash, float x, float y) => RuntimeSpawns.CreateForNetwork(prefabHash, x, y);
+
+    public IToolCopy? CreateToolCopy(ushort player, uint prefab, bool poisoned) => ToolCopy.Create(player, prefab, poisoned);
+
+    public void PlayToolSound(ToolSoundPacket sound) => ToolSounds.Play(sound);
+
+    public IVisitor Visitor { get; } = new SkullTyrant();
 
     public IGameRandom GameRandom { get; } = new UnityGameRandom();
 

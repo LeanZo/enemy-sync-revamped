@@ -7,18 +7,19 @@ An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) 
 - **Shared enemies and bosses.** Position, health, attacks and deaths are the same for everyone in the room.
 - **Kills count for everyone.** When anyone kills an enemy, it dies on every screen, with its death animation, drops, journal entry, boss reward and arena door.
 - **Everyone's hits count.** Hit an enemy and the damage applies for everyone. By default enemies get extra health for each extra player (the host can change or turn this off).
+- **Everyone sees your tools.** Thrown pins, bombs, traps, tools in Hornet's hands and poison on enemies show on every screen, with their sounds.
 - **Shared summons.** Minions and other enemies created during a fight are the same enemy for everyone, including for a player who walks in mid-fight.
-- **Same random choices.** Enemies pick the same attacks, drop rocks in the same places and summon the same number of minions on every screen.
+- **Same random choices.** Enemies pick the same attacks, drop rocks in the same places and summon the same number of minions on every screen. Rooms that pick their enemies by luck pick the same ones for everyone, and when the Skull Tyrant attacks Bone Bottom, he does so for everyone.
 - **Bosses switch targets.** Large enemies switch which player they chase every 12 to 18 seconds. The chased player's name turns red.
 - **Attacks only hit who they touch.** A strong hit, grab or roar that catches one player does not also hurt or stun the others.
-- **Smooth handovers.** Each enemy is run by one player's game. If that player pauses, goes down, leaves the room or disconnects, a teammate's game takes over without the fight resetting.
+- **Smooth handovers.** Each enemy is run by one player's game. If that player pauses, freezes, goes down, leaves the room or disconnects, a teammate's game takes over without the fight resetting.
 - **Downed and revive.** Instead of dying while a teammate is standing, you become a cocoon. Teammates hit it to revive you.
 - **Handles bad connections.** Late, lost or repeated network messages do not break the fight.
 - **No effect when you play alone.** When you are not connected to an SSMP server, the game behaves exactly as without the addon.
 
 ## Requirements
 
-- Hollow Knight: Silksong
+- Hollow Knight: Silksong. This version was built and tested with game version 1.0.30000.
 - [BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/)
 - [SSMP](https://thunderstore.io/c/hollow-knight-silksong/p/SSMP/SSMP/) 0.3.1
 - **Every player, including the host, needs Enemy Sync Revamped, and the same version of it.**
@@ -67,7 +68,7 @@ The settings file is `BepInEx\config\leanzo.enemysyncrevamped.cfg`. It is create
 | `CocoonHealth` *(host)* | `25` | How much damage a cocoon must take from teammates to revive the player. |
 | `ReviveHealth` *(host)* | `1` | Masks a player has after being revived. |
 | `BossTargetRotation` *(host)* | `true` | Large enemies switch between players. |
-| `RandomSync` *(host)* | `true` | Enemies make the same random choices on every screen. Only turn this off if an enemy behaves strangely with it. |
+| `RandomSync` *(host)* | `true` | Enemies make the same random choices on every screen, and rooms pick the same enemies for everyone. Only turn this off if an enemy behaves strangely with it. |
 | `GiveUpHoldSeconds` | `1.5` | How long to hold the give-up key while downed. |
 | `VerboseLogging` | `false` | Writes detailed sync information to the log. Useful when reporting a problem. |
 

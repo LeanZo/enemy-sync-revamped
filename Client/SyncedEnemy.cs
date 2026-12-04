@@ -31,6 +31,9 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
     private Dictionary<int, tk2dSpriteAnimationClip>? _clipsByHash;
     private float _clipMismatchSince = -1f;
 
+    /// <summary>Poison and similar that a teammate caused: shown here without damage.</summary>
+    public readonly HashSet<DamageTag> ShownEffects = new();
+
     public void Init(uint id, string key, string sceneName, HealthManager hm, SyncedEnemy? groupRoot) {
         Hm = hm;
         SceneName = sceneName;
@@ -111,12 +114,10 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
             MagnitudeMultiplier = packet.MagnitudeMultiplier,
             StunDamage = packet.StunDamage,
             SpecialType = (SpecialTypes)packet.SpecialType,
-            DamageScalingLevel = packet.DamageScalingLevel,
             HitEffectsType = (EnemyHitEffectsProfile.EffectsTypes)packet.EffectsType,
             CanWeakHit = packet.CanWeakHit,
             CriticalHit = packet.CriticalHit,
             NonLethal = packet.NonLethal,
-            IsUsingNeedleDamageMult = packet.IsUsingNeedleDamageMult,
             IsFirstHit = true,
             IsHeroDamage = false
         };
@@ -145,6 +146,8 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
         if (packet.SlashImpact && Hm.slashImpactPrefab != null) SpawnSlashImpact(source.transform.position, packet.Direction);
         Hm.hitEffectReceiver?.ReceiveHitEffect(hit);
     }
+
+    public void ShowDamageEffect(uint effect, int ticks) => DamageEffects.Show(this, effect, ticks);
 
     private void SpawnSlashImpact(Vector3 from, float direction) {
         const float size = 1.7f;

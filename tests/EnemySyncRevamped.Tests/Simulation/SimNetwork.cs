@@ -74,6 +74,7 @@ public sealed class SimNetwork {
         Sent++;
         double stalledUntil = _stalledUntil.TryGetValue(from, out double s) ? s : 0;
         var bytes = Serialize(packet);
+        Measure(from, to, bytes.Length, now);
         if (!packet.IsReliable && _random.NextDouble() < Profile.UnreliableLoss) {
             Dropped++;
             return;
@@ -89,6 +90,21 @@ public sealed class SimNetwork {
         if (_random.NextDouble() < Profile.Duplicate) {
             Enqueue(from, to, id, bytes, now + delay + _random.NextDouble() * 0.2);
         }
+    }
+
+    /// <summary>SSMP puts everything sent within one of its turns (50 ms at the slowest) into one message.</summary>
+    private const double SlowestTurn = 0.05;
+
+    private readonly Dictionary<(ushort, ushort), List<(double At, int Size)>> _turns = new();
+
+    /// <summary>The most bytes the mod put into one SSMP message.</summary>
+    public int LargestMessage { get; private set; }
+
+    private void Measure(ushort from, ushort to, int size, double now) {
+        if (!_turns.TryGetValue((from, to), out var turn)) _turns[(from, to)] = turn = new();
+        turn.RemoveAll(t => now - t.At >= SlowestTurn - 1e-6);
+        turn.Add((now, size));
+        LargestMessage = Math.Max(LargestMessage, turn.Sum(t => t.Size));
     }
 
     private void Enqueue(ushort from, ushort to, PacketId id, byte[] bytes, double at) {

@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using EnemySyncRevamped.Core;
 using EnemySyncRevamped.Protocol;
 using SSMP.Api.Client.Networking;
 using SSMP.Networking.Packet;
@@ -7,6 +9,9 @@ namespace EnemySyncRevamped.Client;
 
 /// <summary>Sends addon packets to the server. Always uses collections, never single data.</summary>
 internal static class Net {
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private static readonly PacedQueue Queue = new(() => Clock.Elapsed.TotalSeconds);
+
     private static IClientAddonNetworkSender<PacketId>? _sender;
     private static Func<bool>? _isConnected;
 
@@ -19,8 +24,18 @@ internal static class Net {
 
     public static void Send<T>(PacketId id, T packet) where T : IPacketData, new() {
         if (_sender == null || !IsConnected) return;
+        Queue.Add(packet, () => SendNow(id, packet));
+    }
+
+    /// <summary>Every frame: sends what had to wait its turn.</summary>
+    public static void Flush() {
+        if (IsConnected) Queue.Flush();
+        else Queue.Clear();
+    }
+
+    private static void SendNow<T>(PacketId id, T packet) where T : IPacketData, new() {
         try {
-            _sender.SendCollectionData(id, packet);
+            _sender!.SendCollectionData(id, packet);
         } catch (Exception e) {
             Log.WarnOnce("send-" + id, $"Could not send {id}: {e.Message}");
         }

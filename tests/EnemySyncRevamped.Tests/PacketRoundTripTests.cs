@@ -46,11 +46,11 @@ public class PacketRoundTripTests {
     }
 
     [Fact]
-    public void OnlyEntityStateIsUnreliable() {
+    public void OnlyPositionsAreUnreliable() {
         foreach (PacketId id in Enum.GetValues(typeof(PacketId))) {
             var container = PacketFactory.CreateCollection(id);
             var packet = (IPacketData)Activator.CreateInstance(container.GetType().GetGenericArguments().Single())!;
-            Assert.Equal(id != PacketId.EntityState, packet.IsReliable);
+            Assert.Equal(id is not (PacketId.EntityState or PacketId.Tool or PacketId.ToolSound), packet.IsReliable);
         }
     }
 
@@ -79,6 +79,7 @@ public class PacketRoundTripTests {
         if (type == typeof(float)) return 1.25f * n;
         if (type == typeof(bool)) return n % 2 == 1;
         if (type == typeof(string)) return "State " + n + " ✦";
+        if (type == typeof(byte[])) return Enumerable.Range(0, n % 7 + 1).Select(i => (byte)(n + i)).ToArray();
         if (type.IsEnum) {
             var values = Enum.GetValues(type);
             return values.GetValue(n % values.Length);
@@ -93,6 +94,8 @@ public class PacketRoundTripTests {
             object? a = field.GetValue(actual);
             if (field.FieldType == typeof(SyncSettings)) {
                 AssertFieldsEqual(e!, a!);
+            } else if (e is byte[] bytes) {
+                Assert.Equal(bytes, (byte[])a!);
             } else {
                 Assert.True(Equals(e, a), $"{expected.GetType().Name}.{field.Name}: expected {e}, got {a}");
             }

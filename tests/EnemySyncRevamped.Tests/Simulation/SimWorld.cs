@@ -22,11 +22,13 @@ public sealed class SimWorld : IServerOutbox {
     public Random Random { get; }
 
     private readonly List<(double At, Action Action)> _scheduled = new();
+    private readonly PacedOutbox _outbox;
 
     public SimWorld(NetProfile profile, int seed = 1) {
         Random = new Random(seed);
         Net = new SimNetwork(profile, seed * 7919 + 17);
-        Server = new EnemySyncServer(this, () => Now, PositionOf, () => Settings);
+        _outbox = new PacedOutbox(this, () => Now);
+        Server = new EnemySyncServer(_outbox, () => Now, PositionOf, () => Settings);
     }
 
     public SimClient AddClient(ushort id, string name, bool isHost = false) {
@@ -41,7 +43,9 @@ public sealed class SimWorld : IServerOutbox {
     public void Disconnect(SimClient client) {
         Net.DropAllFor(client.Id);
         Server.HandlePlayerDisconnect(client.Id);
+        _outbox.Forget(client.Id);
         client.OnDisconnected();
+        foreach (var other in Clients) other.Sync.Tools.OnPlayerGone(client.Id);
     }
 
     public void Step() {
@@ -58,6 +62,7 @@ public sealed class SimWorld : IServerOutbox {
 
         foreach (var client in Clients) client.Update((float)FrameTime);
         foreach (var client in Clients) client.LateUpdate();
+        _outbox.Flush();
     }
 
     public void Run(double seconds) {
@@ -96,6 +101,10 @@ public sealed class SimWorld : IServerOutbox {
             case PacketId.FsmState: Server.HandleFsmState(from, (FsmStatePacket)packet); break;
             case PacketId.Damage: Server.HandleDamage(from, (DamagePacket)packet); break;
             case PacketId.HitEffect: Server.HandleHitEffect(from, (HitEffectPacket)packet); break;
+            case PacketId.DamageEffect: Server.HandleDamageEffect(from, (DamageEffectPacket)packet); break;
+            case PacketId.Tool: Server.HandleTool(from, (ToolPacket)packet); break;
+            case PacketId.ToolSound: Server.HandleToolSound(from, (ToolSoundPacket)packet); break;
+            case PacketId.Visitor: Server.HandleVisitor(from, (VisitorPacket)packet); break;
             case PacketId.EntityDeath: Server.HandleDeath(from, (EntityDeathPacket)packet); break;
             case PacketId.EntityHp: Server.HandleHp(from, (EntityHpPacket)packet); break;
             case PacketId.CocoonState: Server.HandleCocoonState(from, (CocoonStatePacket)packet); break;

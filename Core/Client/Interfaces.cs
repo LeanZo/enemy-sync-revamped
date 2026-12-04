@@ -48,6 +48,9 @@ public interface IEnemyBody {
 
     /// <summary>Flash, sound and particles of a hit, without any damage.</summary>
     void PlayHitEffect(HitEffectPacket hit);
+
+    /// <summary>Poison and similar, for this many ticks, without any damage.</summary>
+    void ShowDamageEffect(uint effect, int ticks);
 }
 
 /// <summary>A PlayMaker FSM of an enemy.</summary>
@@ -100,6 +103,15 @@ public interface IClientHost {
     /// spawn the owner has and this game did not make. Returns null if it cannot be made yet.
     /// </summary>
     ISpawnedEnemy? CreateSpawn(uint prefabHash, float x, float y);
+
+    /// <summary>A harmless copy of a teammate's tool (hash of its prefab's name). Null if it cannot be shown here.</summary>
+    IToolCopy? CreateToolCopy(ushort player, uint prefab, bool poisoned);
+
+    /// <summary>A teammate's tool made this sound.</summary>
+    void PlayToolSound(ToolSoundPacket sound);
+
+    /// <summary>The boss who only turns up by luck.</summary>
+    IVisitor Visitor { get; }
 
     /// <summary>Every update of a group this client owns (boss target rotation).</summary>
     void OnOwnerFrame(EnemyCore root);

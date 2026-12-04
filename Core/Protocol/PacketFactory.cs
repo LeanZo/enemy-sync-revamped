@@ -26,6 +26,10 @@ public static class PacketFactory {
             PacketId.CocoonState => new PacketDataCollection<CocoonStatePacket>(),
             PacketId.CocoonHit => new PacketDataCollection<CocoonHitPacket>(),
             PacketId.SpawnNotice => new PacketDataCollection<SpawnNoticePacket>(),
+            PacketId.DamageEffect => new PacketDataCollection<DamageEffectPacket>(),
+            PacketId.Tool => new PacketDataCollection<ToolPacket>(),
+            PacketId.Visitor => new PacketDataCollection<VisitorPacket>(),
+            PacketId.ToolSound => new PacketDataCollection<ToolSoundPacket>(),
             _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Unknown packet ID")
         };
     }

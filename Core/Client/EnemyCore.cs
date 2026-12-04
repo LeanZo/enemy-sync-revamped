@@ -78,6 +78,9 @@ public sealed class EnemyCore {
     /// <summary>Created at runtime (summons, spawners) rather than placed in the scene.</summary>
     public bool IsRuntimeSpawn { get; set; }
 
+    /// <summary>When this client last told teammates about a hit on this enemy.</summary>
+    public double LastHitEffectAt = double.MinValue;
+
     /// <summary>Free slot for the game adapter (e.g. the Unity component).</summary>
     public object? Tag { get; set; }
 
@@ -345,7 +348,7 @@ public sealed class EnemyCore {
 
     /// <summary>The transition gate ignored one of this puppet's own transitions.</summary>
     internal void NoteBlockedTransition(FsmSlot slot, string? eventName) {
-        if (string.IsNullOrEmpty(eventName)) return;
+        if (string.IsNullOrEmpty(eventName) || HeroAttacks.IsHitReport(eventName)) return;
         slot.RefusedEvent = eventName;
         slot.RefusedInState = slot.Handle.ActiveState;
         if (eventName == "FINISHED") return;
@@ -799,7 +802,7 @@ public sealed class EnemyCore {
         }
 
         int hpBefore = Body.Hp;
-        using (_client.RemoteDamageScope()) {
+        using (_client.RemoteDamageScope(packet.AttackerId)) {
             try {
                 Body.TakeHit(packet, packet.Multiplier * factor, packet.AttackerId);
             } catch (Exception e) {

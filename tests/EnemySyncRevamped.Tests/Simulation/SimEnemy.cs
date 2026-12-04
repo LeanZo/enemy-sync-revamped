@@ -133,6 +133,17 @@ public sealed class SimEnemy : IEnemyBody {
         GameTakeDamage(hit.Amount, multiplier, heroHit: false);
     }
 
+    /// <summary>How many times this copy flashed from a hit.</summary>
+    public int Flashes;
+
+    /// <summary>The game's hit effects can also send events to the enemy's own FSMs.</summary>
+    public string? FlashEvent;
+
+    public void PlayHitEffect(HitEffectPacket hit) {
+        Flashes++;
+        if (FlashEvent != null) Fsm.SendEvent(FlashEvent);
+    }
+
     #endregion
 
     #region Game behaviour (with the mod's hook points)
@@ -146,8 +157,10 @@ public sealed class SimEnemy : IEnemyBody {
             var plan = sync.PlanHit(Core, fromRemoteAvatar: false, heroHit);
             if (plan.RunNative) {
                 if (plan.Forward && Core != null) sync.SendHit(Core, new DamagePacket { Amount = amount, Multiplier = multiplier, AttackType = 0 });
+                if (sync.SharesHitEffect(Core)) sync.ShareHitEffect(Core!, new HitEffectPacket(), heroHit);
                 if (plan.Scale) multiplier *= sync.ScaleFactor();
                 if (Active && !Dead) {
+                    Flashes++;
                     // Stagger: knocked back and up a little (the game's Recoil, patched by the mod).
                     if (sync.AllowKnockback(Core)) {
                         VX = 10f * (_client.Hero.X <= X ? 1 : -1);

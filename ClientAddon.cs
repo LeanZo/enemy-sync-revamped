@@ -8,7 +8,7 @@ namespace EnemySyncRevamped;
 /// <summary>SSMP client addon: wires SSMP's networking and player events to the enemy sync.</summary>
 public class ClientAddon : SSMP.Api.Client.ClientAddon {
     public const string AddonName = "EnemySyncRevamped";
-    public const string AddonVersion = "1.0.0";
+    public const string AddonVersion = "1.0.1";
 
     protected override string Name => AddonName;
     protected override string Version => AddonVersion;
@@ -33,6 +33,7 @@ public class ClientAddon : SSMP.Api.Client.ClientAddon {
         receiver.RegisterPacketHandler<EntityStatePacket>(PacketId.EntityState, client.OnState);
         receiver.RegisterPacketHandler<FsmStatePacket>(PacketId.FsmState, client.OnFsmState);
         receiver.RegisterPacketHandler<DamagePacket>(PacketId.Damage, client.OnDamage);
+        receiver.RegisterPacketHandler<HitEffectPacket>(PacketId.HitEffect, client.OnHitEffect);
         receiver.RegisterPacketHandler<EntityDeathPacket>(PacketId.EntityDeath, client.OnDeath);
         receiver.RegisterPacketHandler<EntityHpPacket>(PacketId.EntityHp, client.OnHp);
         receiver.RegisterPacketHandler<SpawnNoticePacket>(PacketId.SpawnNotice, client.OnSpawnNotice);

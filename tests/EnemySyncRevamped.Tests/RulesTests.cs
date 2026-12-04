@@ -169,3 +169,17 @@ public class SpawnNameTests {
         Assert.Equal(expected, EnemySyncRevamped.Core.Client.SpawnTracker.NormalizePrefabName(name));
     }
 }
+
+public class HeroAttacksTests {
+    [Theory]
+    [InlineData("MULTI WOUND", true)]
+    [InlineData("HERO GRAB", true)]
+    [InlineData("ROAR ENTER", true)]
+    [InlineData("MULTI HIT RELEASE", false)]
+    [InlineData("ROAR EXIT", false)]
+    [InlineData("FINISHED", false)]
+    [InlineData(null, false)]
+    public void OnlyStartsOfHoldsAndStuns_TakeTheHero_NeverTheirEnd(string? eventName, bool expected) {
+        Assert.Equal(expected, HeroAttacks.TakesHero(eventName));
+    }
+}

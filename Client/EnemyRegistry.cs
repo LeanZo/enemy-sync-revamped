@@ -117,7 +117,7 @@ internal static class EnemyRegistry {
         var slots = new List<FsmSlot>();
         var components = new List<PlayMakerFSM>();
         foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(true)) {
-            if (fsm == null) continue;
+            if (fsm == null || IsStrongHitbox(fsm)) continue;
             string key = BuildKey(string.Empty, fsm.transform, null, root.transform) + ":" + fsm.FsmName;
             var slot = new FsmSlot(new PlayMakerFsmHandle(fsm), allocator.Allocate(key));
             slots.Add(slot);
@@ -126,6 +126,12 @@ internal static class EnemyRegistry {
         }
         root.Core.SetFsms(slots.ToArray());
         root.FsmComponents = components.ToArray();
+    }
+
+    /// <summary>See <see cref="HeroAttacks.IsStrongHitbox"/>.</summary>
+    public static bool IsStrongHitbox(PlayMakerFSM fsm) {
+        var template = fsm.FsmTemplate;
+        return template != null && HeroAttacks.IsStrongHitbox(template.name);
     }
 
     /// <summary>

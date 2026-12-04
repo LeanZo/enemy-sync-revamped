@@ -20,6 +20,7 @@ public static class PacketFactory {
             PacketId.EntityState => new PacketDataCollection<EntityStatePacket>(),
             PacketId.FsmState => new PacketDataCollection<FsmStatePacket>(),
             PacketId.Damage => new PacketDataCollection<DamagePacket>(),
+            PacketId.HitEffect => new PacketDataCollection<HitEffectPacket>(),
             PacketId.EntityDeath => new PacketDataCollection<EntityDeathPacket>(),
             PacketId.EntityHp => new PacketDataCollection<EntityHpPacket>(),
             PacketId.CocoonState => new PacketDataCollection<CocoonStatePacket>(),

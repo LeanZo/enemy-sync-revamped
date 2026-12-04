@@ -28,6 +28,9 @@ internal static class Patch_HealthManager_TakeDamage {
         var plan = client.PlanHit(enemy, fromRemoteAvatar, heroHit);
         if (!plan.RunNative) return false;
         if (plan.Forward && enemy != null) client.SendHit(enemy, ToPacket(hitInstance, __instance.transform));
+        if (client.SharesHitEffect(enemy) && HasHitEffect(__instance, hitInstance)) {
+            client.ShareHitEffect(enemy!, ToEffect(hitInstance, __instance.transform), heroHit);
+        }
         if (plan.Scale) {
             hitInstance.Multiplier *= client.ScaleFactor();
             __state = true;
@@ -44,6 +47,25 @@ internal static class Patch_HealthManager_TakeDamage {
         return __exception;
     }
 
+    /// <summary>This hit makes the enemy flash (the game ignores some hits, and weak ones only spark).</summary>
+    private static bool HasHitEffect(HealthManager hm, in HitInstance hit) {
+        if (hit.AttackType is AttackTypes.RuinsWater or AttackTypes.ExtractMoss) return false;
+        if (hit.DamageDealt <= 0 && hit.HitEffectsType != EnemyHitEffectsProfile.EffectsTypes.LagHit) return false;
+        return !hm.IsImmuneTo(hit, false);
+    }
+
+    private static HitEffectPacket ToEffect(in HitInstance hit, Transform target) {
+        bool weapon = hit.AttackType is AttackTypes.Nail or AttackTypes.NailBeam or AttackTypes.Heavy or AttackTypes.Spell;
+        return new HitEffectPacket {
+            Direction = hit.GetActualDirection(target, HitInstance.TargetType.Regular),
+            AttackType = (byte)hit.AttackType,
+            NailElement = (byte)hit.NailElement,
+            EffectsType = (byte)hit.HitEffectsType,
+            SlashImpact = weapon && hit.HitEffectsType != EnemyHitEffectsProfile.EffectsTypes.LagHit,
+            RageHit = hit.RageHit
+        };
+    }
+
     private static DamagePacket ToPacket(in HitInstance hit, Transform target) {
         return new DamagePacket {
             Amount = hit.DamageDealt,
@@ -57,6 +79,7 @@ internal static class Patch_HealthManager_TakeDamage {
             NailElement = (byte)hit.NailElement,
             SpecialType = (ushort)hit.SpecialType,
             DamageScalingLevel = hit.DamageScalingLevel,
+            EffectsType = (byte)hit.HitEffectsType,
             CanWeakHit = hit.CanWeakHit,
             CriticalHit = hit.CriticalHit,
             NonLethal = hit.NonLethal,

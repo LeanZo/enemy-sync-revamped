@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.1 (2026-12-03)
+
+Every player needs to update. Version 1.0.1 does not work together with 1.0.0.
+
+### Fixed
+
+- Strong attacks that deal double damage (for example Splinterbark's twist or Phacia's explosion) hurt every player in the room when they hit one. Now only players the attack touches are hurt.
+- Some grabs, pulls, stuns and money thefts also reached players who were not caught.
+- The flash, sound and particles of a hit were sometimes only shown to the player who hit. Everyone sees them now.
+- When one player bounced on a balloon, every player in the room was bounced. The same happened with bounce pods, and with the push back from hitting levers and other objects.
+
 ## 1.0.0 (2026-11-30)
 
 First release of Enemy Sync Revamped, a fork of [BasicEnemySync](https://thunderstore.io/c/hollow-knight-silksong/p/Brothergaming52/BasicEnemySync/) 1.0.1 by Brothergaming52. The way enemies are synced was rebuilt. It does not work together with BasicEnemySync: every player needs Enemy Sync Revamped.

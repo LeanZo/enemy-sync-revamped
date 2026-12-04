@@ -269,6 +269,10 @@ public sealed class DamagePacket : ReliablePacket {
     public byte NailElement;
     public ushort SpecialType;
     public int DamageScalingLevel;
+
+    /// <summary>The game's strength of the hit's visuals (full, minimal, damage over time).</summary>
+    public byte EffectsType;
+
     public bool CanWeakHit;
     public bool CriticalHit;
     public bool NonLethal;
@@ -288,6 +292,7 @@ public sealed class DamagePacket : ReliablePacket {
         packet.Write(NailElement);
         packet.Write(SpecialType);
         packet.Write(DamageScalingLevel);
+        packet.Write(EffectsType);
         byte flags = 0;
         if (CanWeakHit) flags |= FlagCanWeakHit;
         if (CriticalHit) flags |= FlagCriticalHit;
@@ -310,11 +315,64 @@ public sealed class DamagePacket : ReliablePacket {
         NailElement = packet.ReadByte();
         SpecialType = packet.ReadUShort();
         DamageScalingLevel = packet.ReadInt();
+        EffectsType = packet.ReadByte();
         byte flags = packet.ReadByte();
         CanWeakHit = (flags & FlagCanWeakHit) != 0;
         CriticalHit = (flags & FlagCriticalHit) != 0;
         NonLethal = (flags & FlagNonLethal) != 0;
         IsUsingNeedleDamageMult = (flags & FlagNeedleMult) != 0;
+    }
+}
+
+/// <summary>
+/// Owner to everyone else in the room: this enemy was just hit. Copies flash, sound and bleed like
+/// the owner's enemy did; damage and knockback reach them separately. The attacker saw it already.
+/// </summary>
+public sealed class HitEffectPacket : ReliablePacket {
+    private const byte FlagSlashImpact = 1;
+    private const byte FlagRageHit = 2;
+
+    public uint EntityId;
+    public uint GroupId;
+
+    /// <summary>The player who hit it (<see cref="ProtocolInfo.NoPlayer"/>: something else did).</summary>
+    public ushort AttackerId = ProtocolInfo.NoPlayer;
+
+    public float Direction;
+    public byte AttackType;
+    public byte NailElement;
+    public byte EffectsType;
+
+    /// <summary>Also show the slash mark of a direct weapon hit.</summary>
+    public bool SlashImpact;
+
+    public bool RageHit;
+
+    public override void WriteData(IPacket packet) {
+        packet.Write(EntityId);
+        packet.Write(GroupId);
+        packet.Write(AttackerId);
+        packet.Write(Direction);
+        packet.Write(AttackType);
+        packet.Write(NailElement);
+        packet.Write(EffectsType);
+        byte flags = 0;
+        if (SlashImpact) flags |= FlagSlashImpact;
+        if (RageHit) flags |= FlagRageHit;
+        packet.Write(flags);
+    }
+
+    public override void ReadData(IPacket packet) {
+        EntityId = packet.ReadUInt();
+        GroupId = packet.ReadUInt();
+        AttackerId = packet.ReadUShort();
+        Direction = packet.ReadFloat();
+        AttackType = packet.ReadByte();
+        NailElement = packet.ReadByte();
+        EffectsType = packet.ReadByte();
+        byte flags = packet.ReadByte();
+        SlashImpact = (flags & FlagSlashImpact) != 0;
+        RageHit = (flags & FlagRageHit) != 0;
     }
 }
 

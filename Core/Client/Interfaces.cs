@@ -45,6 +45,9 @@ public interface IEnemyBody {
 
     /// <summary>Runs the game's own damage code with a teammate's hit.</summary>
     void TakeHit(DamagePacket hit, float multiplier, ushort attackerId);
+
+    /// <summary>Flash, sound and particles of a hit, without any damage.</summary>
+    void PlayHitEffect(HitEffectPacket hit);
 }
 
 /// <summary>A PlayMaker FSM of an enemy.</summary>

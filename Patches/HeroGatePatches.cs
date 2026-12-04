@@ -7,7 +7,7 @@ namespace EnemySyncRevamped.Patches;
 
 // A copy of an enemy run by another player replays its owner's moves. Grabs, control locks,
 // pushes, silk drains and scripted hits in those moves were aimed at the owner's player, so they
-// must not take the local hero (unless the enemy is after the local player: see HeroGate).
+// must not take the local hero (see HeroGate).
 // Only taking things away is refused: giving control back, unparenting, restoring gravity and
 // similar releases always go through, so nobody can get stuck.
 
@@ -82,6 +82,25 @@ internal static class Gate_TakeSilk {
 
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeSilk), new[] { typeof(int), typeof(SilkSpool.SilkTakeSource) })]
 internal static class Gate_TakeSilkFromSource {
+    private static bool Prefix() => !HeroGate.BlocksNow();
+}
+
+/// <summary>Thieves take money from the player they robbed, not from everyone.</summary>
+[HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeGeo))]
+internal static class Gate_TakeGeo {
+    private static bool Prefix() => !HeroGate.BlocksNow();
+}
+
+/// <summary>A grab on another player does not use up the local player's bell shield.</summary>
+[HarmonyPatch(typeof(HeroController), nameof(HeroController.WillDoBellBindHit), new[] { typeof(bool) })]
+internal static class Gate_WillDoBellBindHit {
+    private static void Prefix(ref bool sendEvent) {
+        if (sendEvent && HeroGate.BlocksNow()) sendEvent = false;
+    }
+}
+
+[HarmonyPatch(typeof(HeroController), nameof(HeroController.ActivateVoidAcid))]
+internal static class Gate_ActivateVoidAcid {
     private static bool Prefix() => !HeroGate.BlocksNow();
 }
 

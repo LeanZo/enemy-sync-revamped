@@ -112,6 +112,7 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
             StunDamage = packet.StunDamage,
             SpecialType = (SpecialTypes)packet.SpecialType,
             DamageScalingLevel = packet.DamageScalingLevel,
+            HitEffectsType = (EnemyHitEffectsProfile.EffectsTypes)packet.EffectsType,
             CanWeakHit = packet.CanWeakHit,
             CriticalHit = packet.CriticalHit,
             NonLethal = packet.NonLethal,
@@ -120,6 +121,41 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
             IsHeroDamage = false
         };
         Hm.TakeDamage(hit);
+    }
+
+    /// <summary>The visible part of HealthManager.TakeDamage: slash mark, flash, sound and particles.</summary>
+    public void PlayHitEffect(HitEffectPacket packet) {
+        if (Hm.GetIsDead()) return;
+        var attacker = Players.GetPlayerObject(packet.AttackerId);
+        var source = attacker != null ? attacker : gameObject;
+        var hit = new HitInstance {
+            Source = source,
+            AttackType = (AttackTypes)packet.AttackType,
+            NailElement = (NailElements)packet.NailElement,
+            HitEffectsType = (EnemyHitEffectsProfile.EffectsTypes)packet.EffectsType,
+            Direction = packet.Direction,
+            RageHit = packet.RageHit,
+            DamageDealt = 1,
+            Multiplier = 1f,
+            MagnitudeMultiplier = 1f
+        };
+        if (hit.HitEffectsType == EnemyHitEffectsProfile.EffectsTypes.Full && Hm.hasBlackThreadState && Hm.blackThreadState.IsVisiblyThreaded) {
+            hit.HitEffectsType = EnemyHitEffectsProfile.EffectsTypes.Minimal;
+        }
+        if (packet.SlashImpact && Hm.slashImpactPrefab != null) SpawnSlashImpact(source.transform.position, packet.Direction);
+        Hm.hitEffectReceiver?.ReceiveHitEffect(hit);
+    }
+
+    private void SpawnSlashImpact(Vector3 from, float direction) {
+        const float size = 1.7f;
+        var mark = Hm.slashImpactPrefab.Spawn((from + transform.position) * 0.5f + Hm.effectOrigin, Quaternion.identity).transform;
+        int side = DirectionUtils.GetCardinalDirection(direction);
+        mark.SetRotation2D(side switch {
+            1 => UnityEngine.Random.Range(70, 110),
+            3 => 180f - direction,
+            _ => UnityEngine.Random.Range(340, 380)
+        });
+        mark.localScale = new Vector3(side == 2 ? -size : size, size, size);
     }
 
     #endregion

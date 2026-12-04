@@ -466,6 +466,17 @@ public sealed class EnemySyncServer {
         }
     }
 
+    /// <summary>The owner's enemy was hit: show it to everyone who has not seen it on their own screen.</summary>
+    public void HandleHitEffect(ushort playerId, HitEffectPacket packet) {
+        lock (_lock) {
+            if (!TryGetRoom(playerId, out _, out var scene)) return;
+            if (!scene.Groups.TryGetValue(packet.GroupId, out var group) || group.Owner != playerId) return;
+            foreach (ushort member in scene.Members) {
+                if (member != playerId && member != packet.AttackerId) _outbox.Send(PacketId.HitEffect, packet, member);
+            }
+        }
+    }
+
     public void HandleDeath(ushort playerId, EntityDeathPacket packet) {
         lock (_lock) {
             if (!TryGetRoom(playerId, out _, out var scene)) return;

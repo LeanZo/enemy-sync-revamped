@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using EnemySyncRevamped.Client;
 using EnemySyncRevamped.Core.Client;
 using HarmonyLib;
@@ -6,37 +7,52 @@ using HutongGames.PlayMaker;
 
 namespace EnemySyncRevamped.Patches;
 
-/// <summary>Puppet enemies may not change FSM state by themselves (see <see cref="FsmGate"/>).</summary>
+/// <summary>
+/// Puppet enemies may not change FSM state by themselves (see <see cref="FsmGate"/>), nor start a
+/// strong hit, grab or stun on the local hero (see <see cref="HeroGate"/>).
+/// </summary>
 [HarmonyPatch(typeof(Fsm), nameof(Fsm.DoTransition))]
 internal static class Patch_Fsm_DoTransition {
     private static bool Prefix(Fsm __instance, FsmTransition transition, ref bool __result) {
         if (!EnemySync.Active) return true;
-        if (!FsmGate.ShouldBlock(__instance, transition)) return true;
+        if (!FsmGate.ShouldBlock(__instance, transition) && !HeroGate.RefusesEvent(__instance, transition)) return true;
         __result = false;
         return false;
     }
+}
+
+/// <summary>What to undo after a state was entered or updated.</summary>
+internal struct FsmScope {
+    public bool Random;
+    public List<(FsmOwnerDefault Target, FsmGameObject Original)>? Hero;
 }
 
 /// <summary>
 /// Entering a state of a synced FSM, before its actions run: owners stream it (so states keep
 /// their order even when one state's actions switch another FSM), and the actions run with the
 /// state's random seed (see <see cref="RandomSync"/>). While a state is entered, the FSM is also
-/// remembered as "currently running", so enemies it spawns can be attributed to it.
+/// remembered as "currently running", so enemies it spawns can be attributed to it. A copy's
+/// actions that would move or hide the local hero get a stand-in (see <see cref="HeroStandIn"/>).
 /// </summary>
 [HarmonyPatch(typeof(Fsm), nameof(Fsm.EnterState))]
 internal static class Patch_Fsm_EnterState {
-    private static void Prefix(Fsm __instance, FsmState state, out bool __state) {
+    private static void Prefix(Fsm __instance, FsmState state, out FsmScope __state) {
         RuntimeSpawns.PushFsm(__instance);
-        __state = false;
+        __state = default;
         if (!EnemySync.Active || state == null) return;
-        if (!FsmGate.TryGetSynced(__instance, out var root, out var slot)) return;
-        uint seed = EnemySync.Client.OnFsmEnteringState(root, slot, state.Name);
-        EnemySync.Client.Random.BeginEntry(slot, seed);
-        __state = true;
+        if (FsmGate.TryGetSynced(__instance, out var root, out var slot)) {
+            uint seed = EnemySync.Client.OnFsmEnteringState(root, slot, state.Name);
+            EnemySync.Client.Random.BeginEntry(slot, seed);
+            __state.Random = true;
+        } else if (!__instance.IsSubFsm) {
+            return;
+        }
+        __state.Hero = HeroStandIn.Begin(__instance, state, entering: true);
     }
 
-    private static Exception? Finalizer(Exception? __exception, bool __state) {
-        if (__state) EnemySync.Client.Random.EndEntry();
+    private static Exception? Finalizer(Exception? __exception, FsmScope __state) {
+        HeroStandIn.End(__state.Hero);
+        if (__state.Random) EnemySync.Client.Random.EndEntry();
         RuntimeSpawns.PopFsm();
         return __exception;
     }
@@ -44,19 +60,25 @@ internal static class Patch_Fsm_EnterState {
 
 /// <summary>
 /// A state's per-frame work continues its random sequence. Enemies spawned by "spawn over time"
-/// actions are attributed to the FSM updating them.
+/// actions are attributed to the FSM updating them. The hero's stand-in applies here too.
 /// </summary>
 internal static class FsmUpdateScope {
-    public static void Begin(Fsm fsm, out bool scoped) {
+    public static void Begin(Fsm fsm, FsmState state, out FsmScope scope) {
         RuntimeSpawns.PushFsm(fsm);
-        scoped = false;
-        if (!EnemySync.Active || !FsmGate.TryGetSynced(fsm, out _, out var slot)) return;
-        EnemySync.Client.Random.BeginUpdate(slot);
-        scoped = true;
+        scope = default;
+        if (!EnemySync.Active) return;
+        if (FsmGate.TryGetSynced(fsm, out _, out var slot)) {
+            EnemySync.Client.Random.BeginUpdate(slot);
+            scope.Random = true;
+        } else if (!fsm.IsSubFsm) {
+            return;
+        }
+        scope.Hero = HeroStandIn.Begin(fsm, state, entering: false);
     }
 
-    public static Exception? End(Exception? exception, bool scoped) {
-        if (scoped) EnemySync.Client.Random.EndUpdate();
+    public static Exception? End(Exception? exception, FsmScope scope) {
+        HeroStandIn.End(scope.Hero);
+        if (scope.Random) EnemySync.Client.Random.EndUpdate();
         RuntimeSpawns.PopFsm();
         return exception;
     }
@@ -64,21 +86,21 @@ internal static class FsmUpdateScope {
 
 [HarmonyPatch(typeof(Fsm), nameof(Fsm.UpdateState))]
 internal static class Patch_Fsm_UpdateState {
-    private static void Prefix(Fsm __instance, out bool __state) => FsmUpdateScope.Begin(__instance, out __state);
+    private static void Prefix(Fsm __instance, FsmState state, out FsmScope __state) => FsmUpdateScope.Begin(__instance, state, out __state);
 
-    private static Exception? Finalizer(Exception? __exception, bool __state) => FsmUpdateScope.End(__exception, __state);
+    private static Exception? Finalizer(Exception? __exception, FsmScope __state) => FsmUpdateScope.End(__exception, __state);
 }
 
 [HarmonyPatch(typeof(Fsm), nameof(Fsm.FixedUpdateState))]
 internal static class Patch_Fsm_FixedUpdateState {
-    private static void Prefix(Fsm __instance, out bool __state) => FsmUpdateScope.Begin(__instance, out __state);
+    private static void Prefix(Fsm __instance, FsmState state, out FsmScope __state) => FsmUpdateScope.Begin(__instance, state, out __state);
 
-    private static Exception? Finalizer(Exception? __exception, bool __state) => FsmUpdateScope.End(__exception, __state);
+    private static Exception? Finalizer(Exception? __exception, FsmScope __state) => FsmUpdateScope.End(__exception, __state);
 }
 
 [HarmonyPatch(typeof(Fsm), nameof(Fsm.LateUpdateState))]
 internal static class Patch_Fsm_LateUpdateState {
-    private static void Prefix(Fsm __instance, out bool __state) => FsmUpdateScope.Begin(__instance, out __state);
+    private static void Prefix(Fsm __instance, FsmState state, out FsmScope __state) => FsmUpdateScope.Begin(__instance, state, out __state);
 
-    private static Exception? Finalizer(Exception? __exception, bool __state) => FsmUpdateScope.End(__exception, __state);
+    private static Exception? Finalizer(Exception? __exception, FsmScope __state) => FsmUpdateScope.End(__exception, __state);
 }

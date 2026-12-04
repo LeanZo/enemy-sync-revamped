@@ -62,6 +62,7 @@ public class ServerAddon : SSMP.Api.Server.ServerAddon {
         receiver.RegisterPacketHandler<EntityStatePacket>(PacketId.EntityState, server.HandleEntityState);
         receiver.RegisterPacketHandler<FsmStatePacket>(PacketId.FsmState, server.HandleFsmState);
         receiver.RegisterPacketHandler<DamagePacket>(PacketId.Damage, server.HandleDamage);
+        receiver.RegisterPacketHandler<HitEffectPacket>(PacketId.HitEffect, server.HandleHitEffect);
         receiver.RegisterPacketHandler<EntityDeathPacket>(PacketId.EntityDeath, server.HandleDeath);
         receiver.RegisterPacketHandler<EntityHpPacket>(PacketId.EntityHp, server.HandleHp);
         receiver.RegisterPacketHandler<SpawnNoticePacket>(PacketId.SpawnNotice, server.HandleSpawnNotice);

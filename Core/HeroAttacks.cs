@@ -1,0 +1,39 @@
+using System;
+
+namespace EnemySyncRevamped.Core;
+
+/// <summary>
+/// How the game's enemies hurt and hold the hero, beyond a normal touch.
+///
+/// Strong hits (double damage, stuns, zaps...) come from one shared hitbox FSM, used by hundreds
+/// of attacks. It only checks whether the hero touches it, tells the enemy it connected, and tells
+/// the hero's own "wound" FSM to start the hit. Grabs and roars also start in that hero FSM.
+/// </summary>
+public static class HeroAttacks {
+    /// <summary>The template of the shared strong-hit hitbox.</summary>
+    private const string StrongHitTemplate = "hornet_multi_wounder";
+
+    /// <summary>The hero's FSM that plays strong hits, grabs and roar stuns.</summary>
+    public const string HeroWoundFsm = "Roar and Wound States";
+
+    /// <summary>
+    /// A strong-hit hitbox runs by itself on every screen and is never mirrored: each player is hit
+    /// when the attack touches them on their own screen, and only then.
+    /// </summary>
+    public static bool IsStrongHitbox(string? templateName) => templateName == StrongHitTemplate;
+
+    /// <summary>
+    /// The strong-hit hitbox telling its enemy that it touched the local hero. A copy ignores it and
+    /// must not act on it later either: by then the hero is not being hit anymore.
+    /// </summary>
+    public static bool IsHitReport(string? eventName) => eventName is "MULTI HIT CONNECT" or "CANCEL MULTI HIT";
+
+    /// <summary>An event that starts a strong hit, a grab or a stun in <see cref="HeroWoundFsm"/> (not one that ends it).</summary>
+    public static bool TakesHero(string? eventName) {
+        if (eventName == null) return false;
+        if (eventName is "HERO GRAB" or "HERO GRAB VULNERABLE" or "WOUND START") return true;
+        if (eventName.StartsWith("ROAR ENTER", StringComparison.Ordinal)) return true;
+        if (eventName.StartsWith("ROAR BURST ENTER", StringComparison.Ordinal)) return true;
+        return eventName.StartsWith("MULTI ", StringComparison.Ordinal) && eventName != "MULTI HIT RELEASE";
+    }
+}

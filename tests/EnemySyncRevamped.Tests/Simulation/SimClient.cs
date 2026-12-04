@@ -97,6 +97,7 @@ public sealed class SimClient : IClientHost, ICocoonHost {
             case PacketId.EntityState: Sync.OnState((EntityStatePacket)packet); break;
             case PacketId.FsmState: Sync.OnFsmState((FsmStatePacket)packet); break;
             case PacketId.Damage: Sync.OnDamage((DamagePacket)packet); break;
+            case PacketId.HitEffect: Sync.OnHitEffect((HitEffectPacket)packet); break;
             case PacketId.EntityDeath: Sync.OnDeath((EntityDeathPacket)packet); break;
             case PacketId.EntityHp: Sync.OnHp((EntityHpPacket)packet); break;
             case PacketId.SpawnNotice: Sync.OnSpawnNotice((SpawnNoticePacket)packet); break;

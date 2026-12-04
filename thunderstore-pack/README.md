@@ -10,7 +10,7 @@ An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) 
 - **Shared summons.** Minions and other enemies created during a fight are the same enemy for everyone, including for a player who walks in mid-fight.
 - **Same random choices.** Enemies pick the same attacks, drop rocks in the same places and summon the same number of minions on every screen.
 - **Bosses switch targets.** Large enemies switch which player they chase every 12 to 18 seconds. The chased player's name turns red.
-- **Grabs and roars only hit their target.** A boss grabbing or roaring at one player does not also grab or stun another player across the room.
+- **Attacks only hit who they touch.** A strong hit, grab or roar that catches one player does not also hurt or stun the others.
 - **Smooth handovers.** Each enemy is run by one player's game. If that player pauses, goes down, leaves the room or disconnects, a teammate's game takes over without the fight resetting.
 - **Downed and revive.** Instead of dying while a teammate is standing, you become a cocoon. Teammates hit it to revive you.
 - **Handles bad connections.** Late, lost or repeated network messages do not break the fight.

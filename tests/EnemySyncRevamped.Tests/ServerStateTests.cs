@@ -327,4 +327,25 @@ public class ServerStateTests {
         Assert.Equal(0.5f, welcome.Settings.ExtraEnemyHealthPerPlayer);
         Assert.NotSame(h.Settings, welcome.Settings);
     }
+
+    [Fact]
+    public void HitEffects_GoFromTheOwnerToEveryoneWhoHasNotSeenTheHit() {
+        var h = new ServerHarness();
+        h.Join(A, Room);
+        h.Join(B, Room);
+        h.Join(C, Room);
+        h.Claim(A, Boss);
+        h.ClearOutbox();
+
+        var ownHit = new HitEffectPacket { EntityId = Boss, GroupId = Boss, AttackerId = A };
+        var teammatesHit = new HitEffectPacket { EntityId = Boss, GroupId = Boss, AttackerId = B };
+        var notTheOwner = new HitEffectPacket { EntityId = Boss, GroupId = Boss, AttackerId = B };
+        h.Server.HandleHitEffect(A, ownHit);
+        h.Server.HandleHitEffect(A, teammatesHit);
+        h.Server.HandleHitEffect(B, notTheOwner);
+
+        Assert.Equal(new[] { B, C }, h.RecipientsOf(ownHit).OrderBy(id => id));
+        Assert.Equal(new[] { C }, h.RecipientsOf(teammatesHit));
+        Assert.Empty(h.RecipientsOf(notTheOwner));
+    }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using EnemySyncRevamped.Core;
+using EnemySyncRevamped.Protocol;
 using Xunit;
 using static EnemySyncRevamped.Tests.Simulation.Scenarios;
 
@@ -67,7 +68,7 @@ public class HandoverScenarioTests {
     }
 
     [Fact]
-    public void ACopysGrabsAndLocks_OnlyTakeTheLocalHero_WhenTheEnemyIsAfterThem() {
+    public void ACopysGrabsAndLocks_NeverTakeTheLocalHero() {
         var (world, host, friend) = TwoPlayers(NetProfile.Lan, BossArena());
         host.Brain.MoveTo = 26;
         Assert.True(world.RunUntil(() => host.Enemy(Boss).Core!.Role == GroupRole.Owner, 15), Describe(host, friend));
@@ -75,24 +76,32 @@ public class HandoverScenarioTests {
         var hostBoss = host.Enemy(Boss).Core!;
         var friendBoss = friend.Enemy(Boss).Core!;
 
-        // The host runs the boss: on the host's screen it may grab the host.
-        Assert.False(host.Sync.BlocksHeroEffects(hostBoss));
-        // But not while the boss is after the friend: that move is for the friend, on the friend's screen.
-        hostBoss.TargetId = friend.Sync.LocalId;
-        Assert.True(host.Sync.BlocksHeroEffects(hostBoss));
-        hostBoss.TargetId = host.Sync.LocalId;
-        Assert.False(host.Sync.BlocksHeroEffects(hostBoss));
-        // The friend's copy replays the host's moves, aimed at the host: they must not grab the friend...
-        Assert.True(friend.Sync.BlocksHeroEffects(friendBoss));
-        // ...unless the boss is after the friend right now (target rotation).
-        friendBoss.RemoteTargetId = friend.Sync.LocalId;
-        Assert.False(friend.Sync.BlocksHeroEffects(friendBoss));
-        friendBoss.RemoteTargetId = host.Sync.LocalId;
-        Assert.True(friend.Sync.BlocksHeroEffects(friendBoss));
+        // Whoever the boss is after, only the host can be touched by the boss the host's game runs.
+        // The friend's copy replays those moves and must leave the friend alone.
+        foreach (ushort target in new[] { ProtocolInfo.NoPlayer, host.Sync.LocalId, friend.Sync.LocalId }) {
+            hostBoss.TargetId = target;
+            friendBoss.RemoteTargetId = target;
+            Assert.False(host.Sync.BlocksHeroEffects(hostBoss));
+            Assert.True(friend.Sync.BlocksHeroEffects(friendBoss));
+        }
 
-        // Dead or no longer synced: the game runs it like single player.
+        // No longer synced: the game runs it like single player.
         world.Disconnect(friend);
         Assert.False(friend.Sync.BlocksHeroEffects(friendBoss));
+    }
+
+    [Fact]
+    public void AStrongHitThatTouchedOnlyThisPlayersCopy_IsNotActedOnAfterATakeover() {
+        var (world, host, friend) = TwoPlayers(NetProfile.Lan, BossArena());
+        host.Brain.MoveTo = 26;
+        Assert.True(world.RunUntil(() => host.Enemy(Boss).Core!.Role == GroupRole.Owner, 15), Describe(host, friend));
+        world.Run(1);
+        var boss = friend.Enemy(Boss);
+
+        // The copy refuses it, and forgets it. Other events are kept for when this player takes over.
+        Assert.True(friend.Sync.ShouldBlockTransition(boss.Core!.Root, boss.Fsm.Slot, "ALERT"));
+        Assert.True(friend.Sync.ShouldBlockTransition(boss.Core!.Root, boss.Fsm.Slot, "MULTI HIT CONNECT"));
+        Assert.Equal("ALERT", boss.Fsm.Slot.RefusedEvent);
     }
 
     [Fact]

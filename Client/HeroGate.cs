@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using EnemySyncRevamped.Core;
 using EnemySyncRevamped.Core.Client;
 using HarmonyLib;
 using HutongGames.PlayMaker;
@@ -6,9 +7,9 @@ using HutongGames.PlayMaker;
 namespace EnemySyncRevamped.Client;
 
 /// <summary>
-/// Tells whether the code running right now is a copy of an enemy that another player runs, and
-/// whose moves are not aimed at the local player (see <see cref="EnemySyncClient.BlocksHeroEffects"/>).
-/// Hero grabs, locks and direct hits made from such code are refused (Patches/HeroGatePatches.cs).
+/// Tells whether the code running right now is a copy of an enemy that another player runs (see
+/// <see cref="EnemySyncClient.BlocksHeroEffects"/>). Hero grabs, locks and direct hits made from
+/// such code are refused (Patches/HeroGatePatches.cs).
 ///
 /// "Running right now" covers both the mod's own stack (state entries and updates, including
 /// mirrored states applied from the mod's update) and PlayMaker's own stack (events, triggers),
@@ -23,6 +24,7 @@ internal static class HeroGate {
 
         var ours = RuntimeSpawns.ExecutingStack;
         for (int i = ours.Count - 1; i >= 0; i--) {
+            if (IsStrongHitbox(ours[i])) return false;
             if (TryGetRoot(ours[i], out var root)) return EnemySync.Client.BlocksHeroEffects(root);
         }
 
@@ -34,10 +36,25 @@ internal static class HeroGate {
         int live = theirs.Count - _idleDepth;
         foreach (var fsm in theirs) {
             if (live-- <= 0) break;
+            if (IsStrongHitbox(fsm)) return false;
             if (TryGetRoot(fsm, out var root)) return EnemySync.Client.BlocksHeroEffects(root);
         }
         return false;
     }
+
+    /// <summary>This FSM belongs to a copy that must leave the local hero alone.</summary>
+    public static bool BlocksFrom(Fsm fsm) => TryGetRoot(fsm, out var root) && EnemySync.Client.BlocksHeroEffects(root);
+
+    /// <summary>
+    /// The hero's own FSM plays strong hits, grabs and stuns when an enemy tells it to. A copy
+    /// replaying what happened to another player must not start one on the local hero.
+    /// </summary>
+    public static bool RefusesEvent(Fsm fsm, FsmTransition? transition) {
+        return fsm.Name == HeroAttacks.HeroWoundFsm && HeroAttacks.TakesHero(transition?.EventName) && BlocksNow();
+    }
+
+    /// <summary>It really touched the local hero, whoever runs its enemy (see <see cref="HeroAttacks.IsStrongHitbox"/>).</summary>
+    private static bool IsStrongHitbox(Fsm? fsm) => fsm?.Owner is PlayMakerFSM owner && owner != null && EnemyRegistry.IsStrongHitbox(owner);
 
     private static int _idleDepth;
 

@@ -63,6 +63,8 @@ public sealed class EnemySyncClient {
     private int _remoteDeathDepth;
     private readonly List<EnemyCore> _remoteDeathRoots = new();
     private int _takeDamageDepth;
+    private ushort _remoteAttacker = ProtocolInfo.NoPlayer;
+    private bool _playingHitEffect;
 
     public bool ApplyingRemoteDamage => _remoteDamageDepth > 0;
     public bool ApplyingRemoteDeath => _remoteDeathDepth > 0;
@@ -201,6 +203,21 @@ public sealed class EnemySyncClient {
         Get(packet.EntityId)?.ApplyRemoteDamage(packet, ScaleFactor());
     }
 
+    /// <summary>An enemy another player runs was hit: show it on our copy.</summary>
+    public void OnHitEffect(HitEffectPacket packet) {
+        // Only a moment's visuals: never buffered for an enemy that is not here yet.
+        var enemy = Get(packet.EntityId);
+        if (!Active || enemy == null || enemy.IsDeadNet || !enemy.Body.IsActive || enemy.Root.EffectiveRole == GroupRole.Owner) return;
+        _playingHitEffect = true;
+        try {
+            enemy.Body.PlayHitEffect(packet);
+        } catch (Exception e) {
+            Host.Verbose($"Hit effect on '{enemy.Key}' failed: {e.Message}");
+        } finally {
+            _playingHitEffect = false;
+        }
+    }
+
     public void OnSpawnNotice(SpawnNoticePacket packet) {
         Spawns.OnNotice(packet);
     }
@@ -234,6 +251,28 @@ public sealed class EnemySyncClient {
             return role == GroupRole.Puppet ? HitPlan.Block : HitPlan.Native;
         }
         return new HitPlan(true, role != GroupRole.Owner, true);
+    }
+
+    /// <summary>The shortest time between two shared hit effects of one enemy (fast multi-hits look the same).</summary>
+    public const double HitEffectInterval = 0.05;
+
+    /// <summary>
+    /// The game is about to apply a hit to this enemy here. If this client runs the enemy, its
+    /// teammates' copies have to show the hit too (except the attacker's, where it already did).
+    /// </summary>
+    public bool SharesHitEffect(EnemyCore? enemy) {
+        if (!Active || enemy == null || enemy.IsDeadNet || enemy.Root.EffectiveRole == GroupRole.Puppet) return false;
+        if (Host.RemotePlayersInRoom <= (ApplyingRemoteDamage ? 1 : 0)) return false;
+        return Now - enemy.LastHitEffectAt >= HitEffectInterval;
+    }
+
+    /// <param name="heroHit">The local hero's hit (or a teammate's, while one is being applied).</param>
+    public void ShareHitEffect(EnemyCore enemy, HitEffectPacket effect, bool heroHit) {
+        enemy.LastHitEffectAt = Now;
+        effect.EntityId = enemy.Id;
+        effect.GroupId = enemy.Root.Id;
+        effect.AttackerId = ApplyingRemoteDamage ? _remoteAttacker : heroHit ? LocalId : ProtocolInfo.NoPlayer;
+        Host.Send(PacketId.HitEffect, effect);
     }
 
     public void AfterHit(EnemyCore? enemy, bool heroHit) {
@@ -274,34 +313,20 @@ public sealed class EnemySyncClient {
     }
 
     /// <summary>
-    /// An enemy's code wants to grab, lock, push, drain or directly hit the local hero. Its moves
-    /// are aimed at one player, its victim: the owner's player, or the teammate it targets (boss
-    /// target rotation). Every client replays the same moves, so the effect applies only on the
-    /// victim's game: a copy does not take the local hero for a move aimed at the owner, and the
-    /// owner's hero is not taken when the boss is after a teammate. Releases are never refused,
-    /// so no one gets stuck.
+    /// An enemy's code wants to grab, lock, pull, drain or directly hit the local hero. Those moves
+    /// start when the enemy touches a hero on its owner's screen, and the only hero it can touch
+    /// there is the owner's (even while a boss chases a teammate). Every client replays the same
+    /// moves, so a copy leaves the local hero alone. Releases are never refused, so no one gets stuck.
     /// </summary>
     public bool BlocksHeroEffects(EnemyCore enemy) {
-        if (!Active || enemy.IsDeadNet) return false;
-        var root = enemy.Root;
-        ushort victim;
-        switch (root.Role) {
-            case GroupRole.Owner:
-                victim = root.TargetId == ProtocolInfo.NoPlayer ? LocalId : root.TargetId;
-                break;
-            case GroupRole.Puppet:
-                victim = root.RemoteTargetId == ProtocolInfo.NoPlayer ? root.OwnerId : root.RemoteTargetId;
-                break;
-            default:
-                return false;
-        }
-        return victim != LocalId;
+        return Active && !enemy.IsDeadNet && enemy.Root.Role == GroupRole.Puppet;
     }
 
     /// <summary>An FSM of a registered group wants to change state by itself. True = refuse.</summary>
     public bool ShouldBlockTransition(EnemyCore root, FsmSlot slot, string? eventName) {
         if (!Active || !root.BlocksNativeTransitions) return false;
-        root.NoteBlockedTransition(slot, eventName);
+        // A hit effect from the owner is only something to look at: it must not make us ask for the enemy.
+        if (!_playingHitEffect) root.NoteBlockedTransition(slot, eventName);
         return true;
     }
 
@@ -493,8 +518,9 @@ public sealed class EnemySyncClient {
         }
     }
 
-    public Scope RemoteDamageScope() {
+    public Scope RemoteDamageScope(ushort attackerId) {
         _remoteDamageDepth++;
+        _remoteAttacker = attackerId;
         return new Scope(this, false);
     }
 

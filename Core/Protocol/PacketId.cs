@@ -16,11 +16,13 @@ public enum PacketId : byte {
     EntityState = 6,
     FsmState = 7,
     Damage = 8,
-    EntityDeath = 9,
-    EntityHp = 10,
-    CocoonState = 11,
-    CocoonHit = 12,
-    SpawnNotice = 13
+    /// <summary>Before deaths: packets that arrive together are read in this order, so the last hit still flashes.</summary>
+    HitEffect = 9,
+    EntityDeath = 10,
+    EntityHp = 11,
+    CocoonState = 12,
+    CocoonHit = 13,
+    SpawnNotice = 14
 }
 
 public enum ClaimReason : byte {
@@ -42,7 +44,7 @@ public enum CocoonStatus : byte {
 
 public static class ProtocolInfo {
     /// <summary>Bump whenever the wire format changes.</summary>
-    public const byte Version = 2;
+    public const byte Version = 3;
 
     public const ushort NoPlayer = ushort.MaxValue;
 }

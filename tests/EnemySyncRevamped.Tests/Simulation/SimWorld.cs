@@ -95,6 +95,7 @@ public sealed class SimWorld : IServerOutbox {
             case PacketId.EntityState: Server.HandleEntityState(from, (EntityStatePacket)packet); break;
             case PacketId.FsmState: Server.HandleFsmState(from, (FsmStatePacket)packet); break;
             case PacketId.Damage: Server.HandleDamage(from, (DamagePacket)packet); break;
+            case PacketId.HitEffect: Server.HandleHitEffect(from, (HitEffectPacket)packet); break;
             case PacketId.EntityDeath: Server.HandleDeath(from, (EntityDeathPacket)packet); break;
             case PacketId.EntityHp: Server.HandleHp(from, (EntityHpPacket)packet); break;
             case PacketId.CocoonState: Server.HandleCocoonState(from, (CocoonStatePacket)packet); break;

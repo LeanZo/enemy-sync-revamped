@@ -9,6 +9,7 @@ internal sealed class SyncRunner : MonoBehaviour {
         Run("hero-gate", HeroGate.MarkIdle);
         Run("game-pace", GamePace.Update);
         Run("enemy-sync", EnemySync.Update);
+        Run("hero-wound", HeroWound.Update);
         Run("local-cocoon", LocalCocoon.Update);
         Run("remote-cocoons", RemoteCocoons.Update);
         Run("boss-nametags", BossTargeting.UpdateNametags);

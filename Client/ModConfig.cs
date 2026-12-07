@@ -27,7 +27,7 @@ internal static class ModConfig {
         ReviveHealth = config.Bind("Host Gameplay", "ReviveHealth", 1,
             "Masks a player has after being revived. Taken from the host.");
         BossTargetRotation = config.Bind("Host Gameplay", "BossTargetRotation", true,
-            "Large enemies periodically switch which player they chase. Taken from the host.");
+            "Bosses take turns chasing the players near them, switching every 12 to 30 seconds. Taken from the host.");
         RandomSync = config.Bind("Host Gameplay", "RandomSync", true,
             "Enemies make the same random choices (attacks, positions, number of minions) on every player's game. Turn off only if an enemy misbehaves with it. Taken from the host.");
         GiveUpHoldSeconds = config.Bind("Player", "GiveUpHoldSeconds", 1.5f,

@@ -42,6 +42,28 @@ public sealed class EnemySpec {
 
     /// <summary>A minion that drops from the ceiling: hidden dust, then falls, lands and fights.</summary>
     public bool DropsIn;
+
+    /// <summary>
+    /// Phantom style: after each pause the boss checks its phase ("Phase?"). Not there yet, it leaves
+    /// the state at once. Below this fraction of health, the rest of the state runs: it turns
+    /// invincible for its final roar, and back after it. 0: no phases.
+    /// </summary>
+    public float FinalPhaseAt;
+
+    /// <summary>
+    /// Roachkeeper style: immune to nail hits from a player standing below it (a small FSM of its own
+    /// checks the hero's place; each game runs it for its own player).
+    /// </summary>
+    public bool GuardsBelow;
+
+    /// <summary>The floor it stands on (a ledge above the room's floor).</summary>
+    public float GroundY;
+
+    /// <summary>
+    /// Muckroach style: from its chase it grabs the hero when close, carries it (moves the hero to
+    /// itself every frame), then throws it: lets go and hurts it. Its death has no "let go" step.
+    /// </summary>
+    public bool Grabs;
 }
 
 /// <summary>
@@ -87,6 +109,21 @@ public sealed class SimEnemy : IEnemyBody {
     /// <summary>Hits by this client's own hero.</summary>
     public int LocalHeroHits;
 
+    /// <summary>The game's invincibility: hits bounce off (HealthManager.Hit never calls TakeDamage).</summary>
+    public bool Invincible;
+
+    /// <summary>Hits that bounced off.</summary>
+    public int BlockedHits;
+
+    /// <summary>The guard of <see cref="EnemySpec.GuardsBelow"/>: this game's player stands below it.</summary>
+    public bool NailImmune => Spec.GuardsBelow && Active && !Dead && _client.Hero.Y < Y - 5f;
+
+    /// <summary>The boss's own "final phase" flag (an FSM variable).</summary>
+    public bool FinalPhase;
+
+    /// <summary>Frames this copy moved this game's hero while carrying it.</summary>
+    public int Carried;
+
     /// <summary>Make the next summon fail on this client only (a copy that misses a spawn).</summary>
     public bool SkipNextSummon;
 
@@ -130,7 +167,7 @@ public sealed class SimEnemy : IEnemyBody {
     public void Die(float? direction, byte attackType, byte nailElement) => GameDie(direction);
 
     public void TakeHit(DamagePacket hit, float multiplier, ushort attackerId) {
-        GameTakeDamage(hit.Amount, multiplier, heroHit: false);
+        GameTakeDamage(hit.Amount, multiplier, heroHit: false, teammateHit: true);
     }
 
     /// <summary>How many times this copy flashed from a hit.</summary>
@@ -164,17 +201,26 @@ public sealed class SimEnemy : IEnemyBody {
     #region Game behaviour (with the mod's hook points)
 
     /// <summary>HealthManager.TakeDamage with the mod's prefix/postfix.</summary>
-    public void GameTakeDamage(int amount, float multiplier, bool heroHit) {
+    /// <remarks>An invincible enemy blocks the hit before any of this runs (no damage, nothing sent).</remarks>
+    public void GameTakeDamage(int amount, float multiplier, bool heroHit, bool teammateHit = false) {
+        if (Invincible && Active && !Dead) {
+            BlockedHits++;
+            return;
+        }
         if (heroHit) LocalHeroHits++;
         var sync = _client.Sync;
         sync.EnterTakeDamage();
         try {
+            // The game's nail immunity (checked inside TakeDamage, after the mod's prefix).
+            bool blocked = NailImmune && (heroHit || teammateHit && Core != null && sync.NailImmunityBlocksTeammateHit(Core));
             var plan = sync.PlanHit(Core, fromRemoteAvatar: false, heroHit);
             if (plan.RunNative) {
-                if (plan.Forward && Core != null) sync.SendHit(Core, new DamagePacket { Amount = amount, Multiplier = multiplier, AttackType = 0 });
-                if (sync.SharesHitEffect(Core)) sync.ShareHitEffect(Core!, new HitEffectPacket(), heroHit);
+                if (plan.Forward && Core != null && sync.SendsHit(Core, blocked)) sync.SendHit(Core, new DamagePacket { Amount = amount, Multiplier = multiplier, AttackType = 0 });
+                if (sync.SharesHitEffect(Core) && !blocked) sync.ShareHitEffect(Core!, new HitEffectPacket(), heroHit);
                 if (plan.Scale) multiplier *= sync.ScaleFactor();
-                if (Active && !Dead) {
+                if (blocked) {
+                    BlockedHits++;
+                } else if (Active && !Dead) {
                     Flashes++;
                     // Stagger: knocked back and up a little (the game's Recoil, patched by the mod).
                     if (sync.AllowKnockback(Core)) {
@@ -280,6 +326,20 @@ public sealed class SimEnemy : IEnemyBody {
                     _room.SpawnMinion(this);
                 }
                 break;
+            case "Grab":
+                // Sends "HERO GRAB" to the hero's own FSM (gated like Client/HeroGate.RefusesEvent).
+                if (hero.Dead || HeroEffectBlocked()) break;
+                hero.Grab();
+                if (Core != null) _client.Sync.OnLocalHeroGrabbed(Core);
+                break;
+            case "Throw":
+                // "HERO GRAB END" always goes through; the throw itself is gated.
+                hero.Release();
+                if (hero.Dead || HeroEffectBlocked()) break;
+                _client.Record("thrown:" + Spec.Key);
+                hero.TakeQuickDamage(1);
+                hero.Teleport(X + 6f, hero.Floor);
+                break;
             case "Death":
                 _client.Record("reward:" + Spec.Key);
                 _client.SaveFlags.Add("defeated:" + Spec.Key);
@@ -315,10 +375,20 @@ public sealed class SimEnemy : IEnemyBody {
             Fsm.TryTransition("LAND");
         }
 
+        // The grab's "move the hero to me" action (every frame, whether or not the hero is held):
+        // runs on every copy, gated like Client/HeroStandIn.cs.
+        if (Spec.Grabs && State == "Grab" && !Dead && !hero.Dead && !HeroEffectBlocked()) {
+            hero.HoldAt(X, Y);
+            Carried++;
+        }
+
         // Perception (an FSM action): runs on every copy; on a remote copy the transition is gated.
         if (!Dead && !hero.Dead && !_client.Cocoon.IsDown &&
             ((State == "Sleep" && Math.Abs(hero.X - X) < 10f) || (State == "Idle" && Spec.Kind == EnemyKind.Grunt && Math.Abs(hero.X - X) < 8f))) {
             Fsm.TryTransition("ALERT");
+        }
+        if (Spec.Grabs && State == "Chase" && !Dead && !hero.Dead && !hero.Grabbed && !_client.Cocoon.IsDown && Math.Abs(hero.X - X) < 1.5f) {
+            Fsm.TryTransition("GRAB HERO", "Grab");
         }
 
         Fsm.Update(dt);
@@ -341,6 +411,13 @@ public sealed class SimEnemy : IEnemyBody {
         Core.SnapNext = false;
     }
 
+    /// <summary>The mod's gate on what a copy may do to the local hero (Client/HeroGate.cs, Client/HeroStandIn.cs).</summary>
+    private bool HeroEffectBlocked() {
+        if (Core == null || !_client.Sync.BlocksHeroEffects(Core)) return false;
+        _client.Sync.NoteHeroEffectBlocked(Core);
+        return true;
+    }
+
     private static float Clamp(float value, float max) => Math.Max(-max, Math.Min(max, value));
 
     /// <summary>
@@ -357,8 +434,8 @@ public sealed class SimEnemy : IEnemyBody {
         VY -= 30f * dt;
         X += VX * dt;
         Y += VY * dt;
-        if (Y < 0) {
-            Y = 0;
+        if (Y < Spec.GroundY) {
+            Y = Spec.GroundY;
             VY = 0;
         }
         if (X < WallLeft || X > WallRight) {
@@ -369,10 +446,40 @@ public sealed class SimEnemy : IEnemyBody {
     }
 
     /// <summary>Which state follows when the current one finishes, and after how long.</summary>
+    private bool _phaseChecked;
+
+    /// <summary>
+    /// A state's actions, run in order when it is entered (like PlayMaker's): each one may leave
+    /// the state, and then the rest do not run.
+    /// </summary>
+    internal IEnumerable<Action> Actions(string state) {
+        if (state == "Phase?") {
+            // Not the final phase yet: leave right away (like the Phantom's check).
+            yield return () => {
+                if (FinalPhase || Hp > Spec.Hp * Spec.FinalPhaseAt) Fsm.TryTransition("NOT YET", "Attack");
+            };
+            // The final phase: invincible during its roar.
+            yield return () => {
+                FinalPhase = true;
+                Invincible = true;
+            };
+            yield return () => Fsm.TryTransition("FINAL", "FinalRoar");
+        } else if (state == "FinalIdle") {
+            yield return () => Invincible = false;
+        }
+    }
+
     internal (string Next, float Duration)? Script(string state) {
         switch (state) {
             case "Roar": return ("Idle", 1.2f);
+            case "Idle" when Spec.Kind == EnemyKind.Boss && Spec.FinalPhaseAt > 0 && !_phaseChecked:
+                _phaseChecked = true;
+                return ("Phase?", 0.6f);
+            case "Phase?": return ("Idle", 0.5f);
+            case "FinalRoar": return ("FinalIdle", 1.5f);
+            case "FinalIdle": return ("Attack", 0.6f);
             case "Idle" when Spec.Kind == EnemyKind.Boss:
+                _phaseChecked = false;
                 _attackCount++;
                 if (Spec.Slams) return (_attackCount % 2 == 0 ? "Slam" : "Attack", 0.6f);
                 return (Spec.Summons && _attackCount % 3 == 0 ? "Summon" : "Attack", 0.6f);
@@ -384,6 +491,9 @@ public sealed class SimEnemy : IEnemyBody {
             case "Death": return ("Gone", 2.0f);
             case "Spawn": return ("Appear", 0.8f);
             case "Appear": return ("Chase", 0.3f);
+            case "Chase" when Spec.Grabs: return null; // until it grabs
+            case "Grab": return ("Throw", 2.0f);
+            case "Throw": return ("Chase", 0.5f);
             case "Chase": return ("Bite", 1.0f);
             case "Bite": return ("Chase", 0.5f);
             default: return null;
@@ -399,7 +509,7 @@ public sealed class SimEnemy : IEnemyBody {
 public sealed class SimFsm : IFsmHandle {
     private static readonly string[] States = {
         "Sleep", "Roar", "Idle", "Attack", "Summon", "Death", "Gone", "Spawn", "Appear", "Chase", "Bite",
-        "Slam", "Drop", "Fall", "Land"
+        "Slam", "Drop", "Fall", "Land", "Phase?", "FinalRoar", "FinalIdle", "Grab", "Throw"
     };
 
     private readonly SimEnemy _enemy;
@@ -451,7 +561,11 @@ public sealed class SimFsm : IFsmHandle {
         };
         if (toState == null) return false;
         var core = _enemy.Core;
-        if (core != null && _enemy.Client.Sync.ShouldBlockTransition(core.Root, Slot, eventName)) return false;
+        if (core != null && _enemy.Client.Sync.ShouldBlockTransition(core.Root, Slot, eventName)) {
+            // Like Patches/FsmPatches.cs: a copy's own exit was refused.
+            _enemy.Client.StateEnds.OnRefused(this, ActiveState, decidedByHero: false);
+            return false;
+        }
         Enter(toState);
         return true;
     }
@@ -464,15 +578,26 @@ public sealed class SimFsm : IFsmHandle {
         _finishedRaised = false;
         var core = _enemy.Core;
         var sync = _enemy.Client.Sync;
+        int entry = ++_entries;
+        var ends = _enemy.Client.StateEnds;
+        var previous = core != null ? ends.BeginEntering(this) : null;
         uint seed = core != null ? sync.OnFsmEnteringState(core.Root, Slot, state) : 0;
         if (core != null) sync.Random.BeginEntry(Slot, seed);
         try {
             _script = _enemy.Script(state);
             _enemy.OnStateEntered(state);
+            // PlayMaker's ActivateActions: stops once the state is left (with the mod: or ended on the owner).
+            foreach (var action in _enemy.Actions(state)) {
+                action();
+                if (_entries != entry || ends.Ended(this, ActiveState)) break;
+            }
         } finally {
+            if (core != null) ends.EndEntering(previous);
             if (core != null) sync.Random.EndEntry();
         }
     }
+
+    private int _entries;
 
     private bool _finishedRaised;
 

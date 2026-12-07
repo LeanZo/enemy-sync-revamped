@@ -70,9 +70,15 @@ public sealed class SimNetwork {
     /// <summary>A lag spike: everything this player sends arrives no earlier than <paramref name="until"/>.</summary>
     public void Stall(ushort player, double until) => _stalledUntil[player] = until;
 
+    private readonly Dictionary<(ushort From, ushort To), double> _linkStalledUntil = new();
+
+    /// <summary>A lag spike on one link: what <paramref name="from"/> sends to <paramref name="to"/> arrives no earlier than <paramref name="until"/>.</summary>
+    public void Stall(ushort from, ushort to, double until) => _linkStalledUntil[(from, to)] = until;
+
     public void Send(ushort from, ushort to, PacketId id, IPacketData packet, double now) {
         Sent++;
         double stalledUntil = _stalledUntil.TryGetValue(from, out double s) ? s : 0;
+        if (_linkStalledUntil.TryGetValue((from, to), out double link)) stalledUntil = Math.Max(stalledUntil, link);
         var bytes = Serialize(packet);
         Measure(from, to, bytes.Length, now);
         if (!packet.IsReliable && _random.NextDouble() < Profile.UnreliableLoss) {

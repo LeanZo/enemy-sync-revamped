@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using EnemySyncRevamped.Core.Client;
 using HutongGames.PlayMaker;
@@ -52,6 +53,69 @@ internal static class RoomLuck {
     }
 
     public static void End() => EnemySync.Client.Random.EndEntry();
+
+    /// <summary>The game's room numbers, put back after one pick.</summary>
+    internal sealed class Swap {
+        public System.Random? Original;
+    }
+
+    /// <summary>
+    /// Before something picks with the game's room numbers (<see cref="GameManager.SceneSeededRandom"/>).
+    /// Returns what <see cref="EndScenePick"/> puts back (null when nothing changed).
+    /// </summary>
+    public static Swap? BeginScenePick(object picker, Transform? place) {
+        try {
+            var game = GameManager.instance;
+            if (!EnemySync.Active || game == null || place == null) return null;
+            var at = place.position;
+            string where = EnemyRegistry.BuildKey(string.Empty, place, null, null)
+                           + "@" + Mathf.RoundToInt(at.x * 10f) + "," + Mathf.RoundToInt(at.y * 10f);
+            var random = EnemySync.Client.SceneLuck.For(picker, place.gameObject.scene.name, where);
+            if (random == null) return null;
+            var swap = new Swap { Original = game.SceneSeededRandom };
+            game.SceneSeededRandom = random;
+            return swap;
+        } catch (Exception e) {
+            Log.ErrorOnce("scene-luck", e);
+            return null;
+        }
+    }
+
+    public static void EndScenePick(Swap? swap) {
+        if (swap == null) return;
+        var game = GameManager.instance;
+        if (game != null) game.SceneSeededRandom = swap.Original;
+    }
+
+    /// <summary>
+    /// Before a room of the Mist links its doors (<see cref="MazeController.Activate"/>). Returns
+    /// whether <see cref="End"/> must follow.
+    /// </summary>
+    public static bool BeginMaze(MazeController maze) {
+        try {
+            var data = PlayerData.instance;
+            if (!EnemySync.Active || maze == null || maze.isActive || data == null) return false;
+            var scene = maze.gameObject.scene;
+            uint seed = MazeLuck.Seed(Luck, scene.name, maze.isCapScene, data.PreviousMazeScene, data.PreviousMazeDoor, data.PreviousMazeTargetDoor);
+            if (seed == 0) return false;
+            if (!maze.isCapScene && maze.entryDoors != null && maze.entryDoors.Count == 0 && TransitionPoint.TransitionPoints != null) {
+                // The game takes the room's doors in the order they started: the same order in every game.
+                maze.entryDoors = TransitionPoint.TransitionPoints
+                    .Where(door => door != null && door.gameObject.scene == scene)
+                    .OrderBy(door => door.name, StringComparer.Ordinal)
+                    .ThenBy(door => door.transform.position.x)
+                    .ThenBy(door => door.transform.position.y)
+                    .ToList();
+            }
+            EnemySync.Client.Random.BeginEntry(null, seed);
+            // With the Needolin the game draws one more number first (the door the silkflies show).
+            if (!data.hasNeedolin) _ = UnityEngine.Random.value;
+            return true;
+        } catch (Exception e) {
+            Log.ErrorOnce("maze-luck", e);
+            return false;
+        }
+    }
 }
 
 /// <summary>

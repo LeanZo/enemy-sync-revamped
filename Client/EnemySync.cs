@@ -37,6 +37,7 @@ internal static class EnemySync {
         Players.ForgetStatusSequences();
         BossTargeting.Reset();
         RuntimeSpawns.Reset();
+        FsmStateEnd.Reset();
         Log.Info("Disconnected; enemies run locally again");
     }
 
@@ -46,6 +47,7 @@ internal static class EnemySync {
             // The game manages control during room transitions; do not hand it back mid-transition.
             LocalCocoon.ForceReset("room changed", regainControl: false);
             RuntimeSpawns.Reset();
+            FsmStateEnd.Reset();
             // Before unregistering the old room's spawns: leaving a room must not report them as removed.
             Client.Spawns.Reset();
             EnemyRegistry.UnregisterAllRuntime();

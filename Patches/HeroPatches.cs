@@ -2,6 +2,7 @@ using System;
 using EnemySyncRevamped.Client;
 using GlobalEnums;
 using HarmonyLib;
+using UnityEngine;
 
 namespace EnemySyncRevamped.Patches;
 
@@ -20,9 +21,9 @@ internal static class Patch_PlayerData_TakeHealth {
 /// </summary>
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
 internal static class Patch_HeroController_TakeDamage {
-    private static bool Prefix(HazardType hazardType, int damageAmount) {
+    private static bool Prefix(HeroController __instance, GameObject go, HazardType hazardType, int damageAmount, DamagePropertyFlags damagePropertyFlags) {
         if (HeroGate.BlocksNow()) return false;
-        return !LocalCocoon.BlockHeroDamage(hazardType, damageAmount);
+        return !LocalCocoon.BlockHeroDamage(__instance, go, hazardType, damageAmount, damagePropertyFlags);
     }
 }
 

@@ -133,6 +133,7 @@ public class ToolScenarioTests {
             // Gas: this player never hit the boss in any other way.
             foreach (var player in players) player.Brain.AutoTarget = false;
             world.Run(11);
+            Assert.True(world.RunUntil(() => players.Count(p => p.Enemy(Boss).Core!.Role == GroupRole.Owner) == 1, 3), Describe(players));
             int hp = players.Single(p => p.Enemy(Boss).Core!.Role == GroupRole.Owner).Enemy(Boss).Hp;
             var shown = players.Select(p => p.Enemy(Boss).ShownPoison).ToArray();
 

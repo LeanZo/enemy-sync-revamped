@@ -27,7 +27,9 @@ internal static class Patch_HealthManager_TakeDamage {
 
         var plan = client.PlanHit(enemy, fromRemoteAvatar, heroHit);
         if (!plan.RunNative) return false;
-        if (plan.Forward && enemy != null) client.SendHit(enemy, ToPacket(hitInstance, __instance));
+        if (plan.Forward && enemy != null && client.SendsHit(enemy, BlockedByOwnPosition(__instance, hitInstance))) {
+            client.SendHit(enemy, ToPacket(hitInstance, __instance));
+        }
         if (client.SharesHitEffect(enemy) && HasHitEffect(__instance, hitInstance)) {
             client.ShareHitEffect(enemy!, ToEffect(hitInstance, __instance.transform), heroHit);
         }
@@ -45,6 +47,11 @@ internal static class Patch_HealthManager_TakeDamage {
     private static Exception? Finalizer(Exception? __exception) {
         EnemySync.Client.ExitTakeDamage();
         return __exception;
+    }
+
+    /// <summary>This game's nail immunity blocks the hit (for enemies where it depends on where the player stands).</summary>
+    private static bool BlockedByOwnPosition(HealthManager hm, in HitInstance hit) {
+        return hit.AttackType == AttackTypes.Nail && hm.immuneToNailAttacks;
     }
 
     /// <summary>This hit makes the enemy flash (the game ignores some hits, and weak ones only spark).</summary>

@@ -49,7 +49,7 @@ public sealed class ToolSync {
     public const double RepeatInterval = 1;
 
     /// <summary>After its last change it is repeated quickly for a moment: that packet may have been lost.</summary>
-    private const double SettleTime = 0.35;
+    private const double SettleTime = 0.6;
     private const double SettleRepeatInterval = 0.1;
 
     /// <summary>A copy that is not heard of for this long is removed.</summary>

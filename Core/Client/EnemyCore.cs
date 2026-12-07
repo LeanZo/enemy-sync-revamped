@@ -73,6 +73,12 @@ public sealed class EnemyCore {
     public EnemyCore Root { get; }
     public bool IsRoot => ReferenceEquals(Root, this);
     public bool IsLarge { get; }
+
+    /// <summary>Shrugs off nail hits from a player below it, judged in each player's own game (see <see cref="HeroGuards"/>).</summary>
+    public bool HasHeroGuard;
+
+    /// <summary>Stopped from touching the local hero until then (see <see cref="EnemySyncClient.BlocksHeroEffects"/>).</summary>
+    public double HeroLockedOutUntil;
     public readonly List<EnemyCore> Members = new();
 
     /// <summary>Created at runtime (summons, spawners) rather than placed in the scene.</summary>
@@ -94,9 +100,13 @@ public sealed class EnemyCore {
     public double LastRemoteStateAt;
     public FsmSlot[] Fsms { get; private set; } = Array.Empty<FsmSlot>();
 
+    /// <summary>Who a boss chases (its owner while players take turns), shown to everyone.</summary>
     public ushort TargetId = ProtocolInfo.NoPlayer;
     public ushort RemoteTargetId = ProtocolInfo.NoPlayer;
-    public double NextRetargetAt;
+
+    /// <summary>When this client's turn with the boss ends, and the ownership it belongs to.</summary>
+    public double TurnEndsAt;
+    public uint TurnEpoch;
 
     private readonly Dictionary<uint, FsmSlot> _fsmById = new();
     private readonly FsmMirrorBuffer _mirror = new();
@@ -195,6 +205,8 @@ public sealed class EnemyCore {
             _mirror.Reset();
             TargetId = ProtocolInfo.NoPlayer;
             RemoteTargetId = ProtocolInfo.NoPlayer;
+            TurnEndsAt = 0;
+            HeroLockedOutUntil = 0;
         }
         HasRemotePose = false;
         _hpEpochIn = 0;

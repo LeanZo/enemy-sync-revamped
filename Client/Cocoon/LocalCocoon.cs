@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using EnemySyncRevamped.Core;
 using EnemySyncRevamped.Core.Client;
 using EnemySyncRevamped.Protocol;
 using GlobalEnums;
@@ -24,8 +25,72 @@ internal static class LocalCocoon {
 
     public static bool InterceptHealthLoss(int amount) => Core.InterceptHealthLoss(amount);
 
-    public static bool BlockHeroDamage(HazardType hazard, int damageAmount) {
-        return Core.BlockHeroDamage(IsTerrainHazard(hazard), damageAmount);
+    public static bool BlockHeroDamage(HeroController hero, GameObject? source, HazardType hazard, int damageAmount, DamagePropertyFlags flags) {
+        int damage;
+        try {
+            damage = GameDamage(hero, source, hazard, damageAmount, flags);
+        } catch (Exception e) {
+            // Unsure: let the game decide; the health hook still catches a lethal hit.
+            Log.ErrorOnce("cocoon-damage", e);
+            damage = 0;
+        }
+        return Core.BlockHeroDamage(IsTerrainHazard(hazard), damage);
+    }
+
+    /// <summary>
+    /// The health the game will really take for this hit, by its own rules (HeroController.TakeDamage).
+    /// 0 when it takes none, or when one of the hero's shields may stop the hit (parry, evade, bell,
+    /// dice and the like): then the game decides, and the health hook still catches a lethal hit.
+    /// </summary>
+    private static int GameDamage(HeroController hero, GameObject? source, HazardType hazard, int damage, DamagePropertyFlags flags) {
+        if (damage <= 0) return 0;
+        bool flame = (flags & DamagePropertyFlags.Flame) != 0;
+        switch (hazard) {
+            case HazardType.SPIKES:
+            case HazardType.ACID:
+            case HazardType.COAL:
+            case HazardType.COAL_SPIKES:
+            case HazardType.ZAP:
+                damage = 1;
+                break;
+            case HazardType.LAVA:
+            case HazardType.STEAM:
+                damage = 2;
+                break;
+            case HazardType.RESPAWN_PIT:
+                return 0;
+            default:
+                if (flame || (flags & DamagePropertyFlags.Void) != 0) damage = 2;
+                break;
+        }
+        if (BossSceneController.IsBossScene && BossSceneController.Instance != null) {
+            int level = BossSceneController.Instance.BossLevel;
+            if (level == 1) damage *= 2;
+            else if (level == 2) damage = 9999;
+        }
+
+        var state = hero.cState;
+        bool fromEnemy = hazard == HazardType.ENEMY || hazard == HazardType.EXPLOSION;
+        // Just back from a hazard: the game sends the hero back again, without damage.
+        if (!fromEnemy && hazard != HazardType.NON_HAZARD && !state.hazardDeath && Time.timeAsDouble - hero.lastHazardRespawnTime <= 0.5) return 0;
+        if (fromEnemy) {
+            if (hero.damageMode == DamageMode.HAZARD_ONLY || state.shadowDashing || state.evading || state.whipLashing
+                || state.downspikeInvulnerabilitySteps > 0 || hero.parryInvulnTimer > 0f || state.parrying || state.parryAttack
+                || hero.WillDoBellBindHit()) {
+                return 0;
+            }
+            // Luck decides whether the dice block it.
+            var dice = GlobalSettings.Gameplay.LuckyDiceTool;
+            if (hazard == HazardType.ENEMY && dice != null && dice.IsEquipped) return 0;
+        }
+        var wire = GlobalSettings.Gameplay.BarbedWireTool;
+        if (wire != null && wire.IsEquipped) damage = Mathf.FloorToInt(damage * GlobalSettings.Gameplay.BarbedWireDamageTakenMultiplier);
+        if ((hazard == HazardType.SPIKES || hazard == HazardType.COAL_SPIKES) && state.downTravelling) return 0;
+        if ((hazard == HazardType.LAVA || flame) && damage > 1 && hero.IsLavaBellActive()) damage /= 2;
+        if (hero.takeNoDamage || ToolItemManager.ActiveState == ToolsActiveStates.Cutscene) return 0;
+        var game = GameManager.instance;
+        if (game != null && game.sm != null && game.sm.HeroKeepHealth) return 0;
+        return damage;
     }
 
     private static bool IsTerrainHazard(HazardType hazard) {
@@ -99,6 +164,17 @@ internal static class LocalCocoon {
         }
 
         public bool Protected => Hc is { } hero && (hero.cState.invulnerable || !hero.CanTakeDamage());
+
+        public bool MaskWillSave {
+            get {
+                try {
+                    var mask = GlobalSettings.Gameplay.FracturedMaskTool;
+                    return mask != null && mask.IsEquipped && mask.SavedData.AmountLeft > 0;
+                } catch {
+                    return false;
+                }
+            }
+        }
         public int Health => Hc?.playerData.health ?? 0;
         public int BlueHealth => Hc?.playerData.healthBlue ?? 0;
         public int MaxHealth => Hc?.playerData.CurrentMaxHealth ?? 1;
@@ -214,6 +290,18 @@ internal static class LocalCocoon {
             } else {
                 throw new InvalidOperationException("the hero's death routine was not found");
             }
+        }
+
+        public void ReleaseGrab() => HeroWound.ForceRelease();
+
+        public void RestoreBody() {
+            var hero = Hc;
+            if (hero == null) return;
+            ReleaseGrab();
+            hero.EnableRenderer();
+            hero.StartAnimationControl();
+            var body = hero.GetComponent<Rigidbody2D>();
+            if (body != null && body.gravityScale == 0f) hero.AffectedByGravity(true);
         }
 
         public bool TryGetHazardRespawn(out float x, out float y) {

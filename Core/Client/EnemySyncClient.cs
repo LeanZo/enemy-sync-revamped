@@ -80,10 +80,16 @@ public sealed class EnemySyncClient {
     /// <summary>Rooms that pick their enemies by luck pick the same ones on every game.</summary>
     public SharedLuck Luck { get; } = new();
 
+    /// <summary>Room layouts picked by luck are the same on every game.</summary>
+    public SceneLuck SceneLuck { get; }
+
     /// <summary>The boss who only turns up by luck turns up for everyone.</summary>
     public SharedVisitor Visitor { get; }
 
     private readonly System.Random _seeds;
+
+    /// <summary>For boss turns (apart from <see cref="_seeds"/>, so turns do not change the state seeds).</summary>
+    private readonly System.Random _turnLuck;
 
     /// <param name="seedSource">Seed for picking state seeds (tests pass one to be reproducible).</param>
     public EnemySyncClient(IClientHost host, int? seedSource = null) {
@@ -92,7 +98,9 @@ public sealed class EnemySyncClient {
         Tools = new ToolSync(this);
         Random = new RandomSync(host.GameRandom);
         Visitor = new SharedVisitor(this, host.Visitor);
+        SceneLuck = new SceneLuck(Luck);
         _seeds = new System.Random(seedSource ?? Environment.TickCount);
+        _turnLuck = new System.Random(unchecked((seedSource ?? Environment.TickCount) * 31 + 7));
     }
 
     #region Registry
@@ -255,6 +263,19 @@ public sealed class EnemySyncClient {
     public void ExitTakeDamage() => _takeDamageDepth--;
 
     /// <summary>
+    /// Attacker side: a nail hit this player's own game blocks because they stand below the enemy
+    /// (see <see cref="HeroGuards"/>) is not sent to the owner. Other blocks are the owner's call.
+    /// </summary>
+    public bool SendsHit(EnemyCore enemy, bool blockedByOwnPosition) => !(blockedByOwnPosition && enemy.HasHeroGuard);
+
+    /// <summary>
+    /// Owner side: whether this game's nail immunity also blocks a teammate's hit. Not for enemies
+    /// whose nail immunity depends on where each player stands (see <see cref="HeroGuards"/>): the
+    /// teammate's hit already passed that teammate's own check.
+    /// </summary>
+    public bool NailImmunityBlocksTeammateHit(EnemyCore enemy) => !enemy.HasHeroGuard;
+
+    /// <summary>
     /// Decides what happens with a hit on an enemy (between <see cref="EnterTakeDamage"/> and
     /// <see cref="ExitTakeDamage"/>).
     ///  - Owner: the game applies it; the new HP is streamed.
@@ -353,8 +374,62 @@ public sealed class EnemySyncClient {
     /// there is the owner's (even while a boss chases a teammate). Every client replays the same
     /// moves, so a copy leaves the local hero alone. Releases are never refused, so no one gets stuck.
     /// </summary>
+    /// <remarks>
+    /// A copy stopped from touching the local hero stays stopped until it stops trying
+    /// (<see cref="HeroLockOutSeconds"/> after its last try), even if this game takes it over in the
+    /// middle: a grab of another player must not carry the local hero off when it changes hands.
+    /// </remarks>
     public bool BlocksHeroEffects(EnemyCore enemy) {
-        return Active && !enemy.IsDeadNet && enemy.Root.Role == GroupRole.Puppet;
+        if (!Active) return false;
+        if (Now < enemy.Root.HeroLockedOutUntil && !enemy.Root.IsDeadNet) return true;
+        return !enemy.IsDeadNet && enemy.Root.Role == GroupRole.Puppet;
+    }
+
+    /// <summary>How long a copy stays stopped from touching the local hero after its last try.</summary>
+    public const double HeroLockOutSeconds = 1.0;
+
+    /// <summary>A copy was just stopped from grabbing, moving, hiding or hitting the local hero.</summary>
+    public void NoteHeroEffectBlocked(EnemyCore enemy) {
+        enemy.Root.HeroLockedOutUntil = Now + HeroLockOutSeconds;
+    }
+
+    /// <summary>How long a grab may hold the local hero after this game stopped running its enemy.</summary>
+    public const double LostGrabGrace = 0.5;
+
+    private EnemyCore? _heroGrabber;
+    private double _grabLostSince = -1;
+
+    /// <summary>The local hero's FSM took a grab, started by this enemy's FSM (null: by something else).</summary>
+    public void OnLocalHeroGrabbed(EnemyCore? grabber) {
+        _heroGrabber = grabber?.Root;
+        _grabLostSince = -1;
+    }
+
+    /// <summary>
+    /// Every frame, with whether the local hero is held by a grab. True when the grab must be
+    /// ended now: the enemy holding the hero is run by another player since (whose game does not
+    /// hold this hero, so it never lets go), or it died or vanished without letting go. Before,
+    /// the hero then stayed held with no gravity, or was carried along by the other game's grab.
+    /// </summary>
+    public bool ShouldReleaseHeldHero(bool heroHeld) {
+        var grabber = _heroGrabber;
+        if (!Active || !heroHeld || grabber == null) {
+            if (!Active || !heroHeld) _heroGrabber = null;
+            _grabLostSince = -1;
+            return false;
+        }
+        bool stillOurs = ReferenceEquals(Get(grabber.Id), grabber) && !grabber.IsDeadNet && grabber.EffectiveRole != GroupRole.Puppet;
+        if (stillOurs) {
+            _grabLostSince = -1;
+            return false;
+        }
+        double now = Now;
+        if (_grabLostSince < 0) _grabLostSince = now;
+        if (now - _grabLostSince < LostGrabGrace) return false;
+        Host.Verbose($"'{grabber.Key}' is no longer run here but still held the hero; letting go");
+        _heroGrabber = null;
+        _grabLostSince = -1;
+        return true;
     }
 
     /// <summary>An FSM of a registered group wants to change state by itself. True = refuse.</summary>
@@ -431,7 +506,51 @@ public sealed class EnemySyncClient {
         if (!root.IsRoot || root.Role != GroupRole.Owner) return;
         Host.Send(PacketId.Release, new ReleasePacket { GroupId = root.Id, Epoch = root.Epoch, HandOver = handOver });
         root.BecomeUnowned();
+        // Packets can arrive out of order: a claim sent right after this could reach the server first
+        // and take the enemy straight back.
+        if (handOver) root.NextClaimAllowed = Math.Max(root.NextClaimAllowed, Now + 1.0);
         Host.Verbose($"Released '{root.Key}'");
+    }
+
+    /// <summary>How long a player keeps a boss's attention, at least, and the random extra on top.</summary>
+    public const double BossTurnSeconds = 12, BossTurnExtraSeconds = 18;
+
+    /// <summary>The chance that, when a turn ends, the boss keeps chasing the same player for another turn.</summary>
+    public const double BossTurnKeepChance = 0.25;
+
+    /// <summary>
+    /// Owner side, every frame of a group it runs. A boss chases whoever runs it: its own hero is the
+    /// only one its game can see, in every check it makes. So players take turns: after a while the
+    /// owner hands it to the nearest other player in the fight, who is then chased. Now and then
+    /// (<see cref="BossTurnKeepChance"/>) it keeps chasing the same player for another turn instead.
+    /// </summary>
+    /// <param name="othersNear">Other standing players close enough to the boss to take it over.</param>
+    /// <param name="heroFree">The local hero is not held, stunned or in a cutscene (a hand-over then could cut a grab short).</param>
+    public void UpdateBossTurn(EnemyCore root, int othersNear, bool heroFree) {
+        if (!Active || !root.IsRoot || root.EffectiveRole != GroupRole.Owner || root.IsDeadNet) return;
+        if (!root.IsLarge || !Settings.BossTargetRotation || othersNear <= 0) {
+            // Alone with it, or turns are off: the game's own targeting is exactly right.
+            root.TargetId = ProtocolInfo.NoPlayer;
+            root.TurnEndsAt = 0;
+            return;
+        }
+        double now = Now;
+        if (root.TargetId != LocalId || root.TurnEpoch != root.Epoch || root.TurnEndsAt <= 0) {
+            root.TargetId = LocalId;
+            root.TurnEpoch = root.Epoch;
+            root.TurnEndsAt = now + BossTurnSeconds + _turnLuck.NextDouble() * BossTurnExtraSeconds;
+            return;
+        }
+        if (now < root.TurnEndsAt || !heroFree) return;
+        if (_turnLuck.NextDouble() < BossTurnKeepChance) {
+            Host.Verbose($"'{root.Key}' keeps chasing the same player");
+            root.TurnEndsAt = now + BossTurnSeconds + _turnLuck.NextDouble() * BossTurnExtraSeconds;
+            return;
+        }
+        Host.Verbose($"'{root.Key}' turns to another player");
+        root.TargetId = ProtocolInfo.NoPlayer;
+        root.TurnEndsAt = 0;
+        ReleaseGroup(root, handOver: true);
     }
 
     /// <summary>The local player can no longer fight (downed): teammates take over its living enemies.</summary>

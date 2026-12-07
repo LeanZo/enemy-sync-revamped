@@ -121,7 +121,15 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
             IsFirstHit = true,
             IsHeroDamage = false
         };
-        Hm.TakeDamage(hit);
+        // Nail immunity that depends on where this game's player stands does not count: the
+        // teammate's own game already checked theirs (see HeroGuards).
+        bool lift = hit.AttackType == AttackTypes.Nail && Hm.immuneToNailAttacks && !EnemySync.Client.NailImmunityBlocksTeammateHit(Core);
+        if (lift) Hm.immuneToNailAttacks = false;
+        try {
+            Hm.TakeDamage(hit);
+        } finally {
+            if (lift) Hm.immuneToNailAttacks = true;
+        }
     }
 
     /// <summary>The visible part of HealthManager.TakeDamage: slash mark, flash, sound and particles.</summary>

@@ -20,12 +20,29 @@ public sealed class SimHero : IHeroBody {
     public float X { get; private set; }
     public float Y { get; private set; }
     public float VelY;
-    public bool OnGround => Y <= 0f;
+    /// <summary>The floor the hero stands on (0: the room's floor; higher: a ledge).</summary>
+    public float Floor;
+
+    public bool OnGround => Y <= Floor;
     public bool InHazard;
     public bool OnSafeGround => OnGround && !InHazard && !Dead;
 
     public double InvulnerableUntil = -1;
     public bool Protected => _client.Now < InvulnerableUntil;
+
+    /// <summary>The Fractured Mask: equipped, and whole (1) or broken (0). A bench or a death repairs it.</summary>
+    public bool MaskEquipped;
+    public int MaskLeft = 1;
+    public bool MaskWillSave => MaskEquipped && MaskLeft > 0;
+
+    /// <summary>An enemy holds the hero: the game hides it, stops its animation and turns its gravity off.</summary>
+    public bool Grabbed { get; private set; }
+    public bool HiddenByGame { get; private set; }
+    public bool AnimationStopped { get; private set; }
+    public bool Gravity { get; private set; } = true;
+
+    /// <summary>What other players and the camera see.</summary>
+    public bool Visible => !SpriteHidden && !HiddenByGame;
 
     public int Health { get; private set; } = 5;
     public int BlueHealth => 0;
@@ -52,8 +69,13 @@ public sealed class SimHero : IHeroBody {
     }
 
     /// <summary>The game's health loss (PlayerData.TakeHealth), including the mod's hook.</summary>
-    private void TakeHealthInternal(int amount) {
+    private void TakeHealthInternal(int amount, bool allowMaskBreak = true) {
         if (_client.Cocoon.InterceptHealthLoss(amount)) return;
+        // Like PlayerData.TakeHealth: the mask leaves 1 health (and breaks, except in the middle of a chain of hits).
+        if (Health - amount <= 0 && MaskWillSave) {
+            if (allowMaskBreak) MaskLeft = 0;
+            amount = Health - 1;
+        }
         Health = Math.Max(0, Health - amount);
         DisplayedHealth = Health;
         if (Health == 0) Die();
@@ -66,6 +88,37 @@ public sealed class SimHero : IHeroBody {
         _client.OnHeroDied();
     }
 
+    /// <summary>Like HeroController.TakeQuickDamage (grabs, chains of hits): straight to the health, no shields.</summary>
+    public void TakeQuickDamage(int amount, bool allowMaskBreak = false) {
+        if (Dead) return;
+        TakeHealthInternal(amount, allowMaskBreak);
+    }
+
+    /// <summary>An enemy grabs the hero (the hero FSM's "Hero Grab" state).</summary>
+    public void Grab() {
+        Grabbed = true;
+        HiddenByGame = true;
+        AnimationStopped = true;
+        Gravity = false;
+        AcceptingInput = false;
+    }
+
+    /// <summary>The enemy lets go ("Hero Grab Release").</summary>
+    public void Release() {
+        if (!Grabbed) return;
+        Grabbed = false;
+        HiddenByGame = false;
+        AnimationStopped = false;
+        Gravity = true;
+        RegainControl();
+    }
+
+    /// <summary>The game hides the hero for its own reasons (a hazard's fade-out, a cutscene).</summary>
+    public void HideByGame() => HiddenByGame = true;
+
+    /// <summary>Resting at a bench repairs the tools.</summary>
+    public void Rest() => MaskLeft = 1;
+
     public void Respawn() {
         Dead = false;
         Health = MaxHealth;
@@ -75,12 +128,15 @@ public sealed class SimHero : IHeroBody {
         SpriteHidden = false;
         InvulnerableUntil = -1;
         Y = 0;
+        MaskLeft = 1;
+        Grabbed = HiddenByGame = AnimationStopped = false;
+        Gravity = true;
     }
 
     public void Update(float dt) {
-        if (Dead || Frozen || OnGround) return;
+        if (Dead || Frozen || OnGround || !Gravity) return;
         VelY -= 30f * dt;
-        Y = Math.Max(0f, Y + VelY * dt);
+        Y = Math.Max(Floor, Y + VelY * dt);
         if (OnGround) VelY = 0;
     }
 
@@ -129,6 +185,15 @@ public sealed class SimHero : IHeroBody {
         Health = 0;
         DisplayedHealth = 0;
         Die();
+    }
+
+    public void ReleaseGrab() => Release();
+
+    public void RestoreBody() {
+        Release();
+        HiddenByGame = false;
+        AnimationStopped = false;
+        Gravity = true;
     }
 
     public bool TryGetHazardRespawn(out float x, out float y) {

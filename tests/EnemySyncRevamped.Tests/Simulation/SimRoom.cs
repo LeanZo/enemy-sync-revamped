@@ -41,6 +41,8 @@ public sealed class SimRoom {
             var enemy = new SimEnemy(client, this, spec, active: false);
             string key = Name + ":" + spec.Key;
             enemy.Core = client.Sync.CreateEnemy(_ids.Allocate(key), key, enemy, null, spec.Hp >= 200);
+            // Like the registry: its guard FSM runs in each game (see HeroGuards).
+            enemy.Core.HasHeroGuard = spec.GuardsBelow;
             enemy.Fsm.Slot = new FsmSlot(enemy.Fsm, 1);
             enemy.Core.SetFsms(new[] { enemy.Fsm.Slot });
             Enemies[spec.Key] = enemy;

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.3 (2026-12-07)
+
+Every player needs to update. Version 1.0.3 does not work together with older versions.
+
+### Changed
+
+- Bosses now really take turns chasing the players near them. A turn lasts a random 12 to 30 seconds, and 1 time in 4 the boss stays on the same player for another turn. Before, a boss usually chased one player for the whole fight and only switched when that player went down. A turn does not end while the chased player is grabbed or stunned.
+
+### Fixed
+
+- In the Phantom fight, the player the boss was not chasing could stop being able to hurt it, while it could still hurt them. Other bosses that check their phase the same way had the same problem.
+- The Fractured Mask did not save you when a teammate was in the room: you became a cocoon instead. Now the mask breaks and saves you, as in single player. Being revived from a cocoon does not repair it. Resting at a bench or dying does.
+- When a Muckroach grabbed one player, another player could be pulled to the grab, or thrown and left stuck in the air. A player held by a grab is also let go if the enemy holding them is taken over by another player's game.
+- The Roachkeeper ignored other players' hits while the player it chased stood on a platform below it. A few other enemies that ignore nail hits from below had the same problem.
+- The Mist linked its rooms differently for each player, even with RandomSync on. Players who come into a Mist room the same way now get the same doors, so they can walk it together. Other room layouts picked by luck (such as which cages, pillars and traps a room shows) are now also the same for everyone.
+- After being revived from a cocoon, Hornet could stay invisible for a few seconds.
+- A minion killed just as its boss changed hands could come back on one player's screen.
+- On a bad connection, a boss could briefly go back to the previous player right after changing hands.
+- On a bad connection, a teammate's tool could be shown short of where it really landed.
+
 ## 1.0.2 (2026-12-04)
 
 Every player needs to update. Version 1.0.2 does not work together with older versions.

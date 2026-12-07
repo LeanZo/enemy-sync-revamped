@@ -276,4 +276,57 @@ public class MossMotherScenarioTests {
         Assert.True(watch.WorstUnmatched < MaxOnOneScreen, $"a minion was on one screen only for {watch.WorstUnmatched:F1}s: " + watch.Report);
         Assert.Equal(0, InvisibleHits(friend));
     }
+
+    /// <summary>
+    /// Seen with boss turns on a bad network: the boss changed hands while its old runner killed a
+    /// minion. The new runner told the room about its minions (that one still alive in its game)
+    /// before it heard of the death. That late message brought the dead minion back on the old
+    /// runner's screen only, where it kept fighting.
+    /// </summary>
+    [Fact]
+    public void MinionKilledWhileTheBossChangesHands_DoesNotComeBack() {
+        var world = new SimWorld(NetProfile.Lan, 3);
+        world.Settings.BossTargetRotation = false; // the hand-over below is the only one
+        var host = world.AddClient(1, "Host", isHost: true);
+        var friend = world.AddClient(2, "Friend");
+        host.BenchRoom = friend.BenchRoom = Bench();
+        host.EnterRoom(MossMotherArena(), 0);
+        friend.EnterRoom(MossMotherArena(), -2);
+        Tough(host, friend);
+        host.Brain.MoveTo = 26;
+        friend.Brain.MoveTo = 27;
+        var boss = host.Enemy(Boss);
+        Assert.True(world.RunUntil(() => boss.Core!.Role == GroupRole.Owner && boss.State != "Sleep", 10), Describe(host, friend));
+
+        // The boss summons a minion; its runner runs the minion too, and both screens have it.
+        host.Room!.SpawnMinion(boss);
+        var minion = host.Room.Minions.Last();
+        uint id = minion.Core!.Id;
+        Assert.True(world.RunUntil(() => minion.Core!.Role == GroupRole.Owner
+                                         && friend.Room!.Minions.Any(m => m.Core?.Id == id && m.Active && !m.Dead), 5), Describe(host, friend));
+
+        // The boss goes to the friend, whose game tells the room which minions it has. That
+        // message is slow to reach the host, who kills the minion meanwhile; its game then
+        // destroys the body.
+        world.Net.Stall(SimNetwork.Server, host.Id, world.Now + 1.0);
+        host.Sync.ReleaseGroup(boss.Core!.Root, handOver: true);
+        world.Run(0.2);
+        Assert.Equal(GroupRole.Owner, friend.Enemy(Boss).Core!.Role);
+        minion.GameTakeDamage(1000, 1, heroHit: true);
+        Assert.True(minion.Dead);
+        host.Sync.Unregister(minion.Core!);
+        minion.Core = null;
+
+        // The late message arrives, and the host's copy of the boss summons again (it follows
+        // the friend's boss now).
+        var watch = new MinionWatch(host, friend);
+        watch.Run(world, () => false, 1.0);
+        host.Room.SpawnMinion(boss);
+        watch.Run(world, () => false, 5);
+
+        string story = Describe(host, friend);
+        Assert.True(friend.Room!.Minions.All(m => m.Core?.Id != id || m.Dead || !m.Active), story);
+        Assert.DoesNotContain(host.Room.Minions, m => m.Core?.Id == id && m.Active && !m.Dead);
+        Assert.True(watch.WorstUnmatched < MaxOnOneScreen, $"a minion was on one screen only for {watch.WorstUnmatched:F1}s: " + watch.Report);
+    }
 }

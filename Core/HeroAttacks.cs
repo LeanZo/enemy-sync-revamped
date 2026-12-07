@@ -28,6 +28,12 @@ public static class HeroAttacks {
     /// </summary>
     public static bool IsHitReport(string? eventName) => eventName is "MULTI HIT CONNECT" or "CANCEL MULTI HIT";
 
+    /// <summary>An event that makes the hero's FSM hold the hero in a grab.</summary>
+    public static bool IsGrab(string? eventName) => eventName is "HERO GRAB" or "HERO GRAB VULNERABLE";
+
+    /// <summary>The states of <see cref="HeroWoundFsm"/> that hold the hero in a grab.</summary>
+    public static bool IsHeldState(string? state) => state is "Hero Grab" or "Hero Grab Invuln";
+
     /// <summary>An event that starts a strong hit, a grab or a stun in <see cref="HeroWoundFsm"/> (not one that ends it).</summary>
     public static bool TakesHero(string? eventName) {
         if (eventName == null) return false;

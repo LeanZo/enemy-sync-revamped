@@ -35,7 +35,7 @@ internal static class HeroStandIn {
     /// (null when nothing was replaced).
     /// </summary>
     public static List<(FsmOwnerDefault Target, FsmGameObject Original)>? Begin(Fsm fsm, FsmState? state, bool entering) {
-        if (state == null || !HeroGate.BlocksFrom(fsm)) return null;
+        if (state == null || !HeroGate.BlocksFrom(fsm, out var root)) return null;
         var candidates = CandidatesOf(state);
         if (candidates.Count == 0) return null;
         var hero = Players.Hero;
@@ -58,6 +58,7 @@ internal static class HeroStandIn {
             replaced.Add((target, original));
             target.GameObject = StandIn;
         }
+        if (replaced != null) EnemySync.Client.NoteHeroEffectBlocked(root);
         return replaced;
     }
 

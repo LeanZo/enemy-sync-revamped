@@ -9,8 +9,8 @@ An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) 
 - **Everyone's hits count.** Hit an enemy and the damage applies for everyone. By default enemies get extra health for each extra player (the host can change or turn this off).
 - **Everyone sees your tools.** Thrown pins, bombs, traps, tools in Hornet's hands and poison on enemies show on every screen, with their sounds.
 - **Shared summons.** Minions and other enemies created during a fight are the same enemy for everyone, including for a player who walks in mid-fight.
-- **Same random choices.** Enemies pick the same attacks, drop rocks in the same places and summon the same number of minions on every screen. Rooms that pick their enemies by luck pick the same ones for everyone, and when the Skull Tyrant attacks Bone Bottom, he does so for everyone.
-- **Bosses switch targets.** Large enemies switch which player they chase every 12 to 18 seconds. The chased player's name turns red.
+- **Same random choices.** Enemies pick the same attacks, drop rocks in the same places and summon the same number of minions on every screen. Rooms that pick their enemies or layout by luck pick the same ones for everyone, players who come into a room of the Mist the same way get the same doors, and when the Skull Tyrant attacks Bone Bottom, he does so for everyone.
+- **Bosses take turns.** A boss chases one player at a time. After a random 12 to 30 seconds it switches to another player nearby, or 1 time in 4 stays on the same player for another turn. The chased player's name turns red.
 - **Attacks only hit who they touch.** A strong hit, grab or roar that catches one player does not also hurt or stun the others.
 - **Smooth handovers.** Each enemy is run by one player's game. If that player pauses, freezes, goes down, leaves the room or disconnects, a teammate's game takes over without the fight resetting.
 - **Downed and revive.** Instead of dying while a teammate is standing, you become a cocoon. Teammates hit it to revive you.
@@ -67,7 +67,7 @@ The settings file is `BepInEx\config\leanzo.enemysyncrevamped.cfg`. It is create
 | `CocoonEnabled` *(host)* | `true` | Turns the downed cocoon on or off. |
 | `CocoonHealth` *(host)* | `25` | How much damage a cocoon must take from teammates to revive the player. |
 | `ReviveHealth` *(host)* | `1` | Masks a player has after being revived. |
-| `BossTargetRotation` *(host)* | `true` | Large enemies switch between players. |
+| `BossTargetRotation` *(host)* | `true` | Bosses take turns chasing the players near them. When off, a boss chases whoever's game runs it. |
 | `RandomSync` *(host)* | `true` | Enemies make the same random choices on every screen, and rooms pick the same enemies for everyone. Only turn this off if an enemy behaves strangely with it. |
 | `GiveUpHoldSeconds` | `1.5` | How long to hold the give-up key while downed. |
 | `VerboseLogging` | `false` | Writes detailed sync information to the log. Useful when reporting a problem. |
@@ -88,6 +88,7 @@ The settings file is `BepInEx\config\leanzo.enemysyncrevamped.cfg`. It is create
 - **Projectiles and falling rocks** are created by each player's own game. They usually land in the same places, but each player can only be hit by what is on their own screen.
 - **A minion your game did not create itself** appears about 1.5 seconds late on your screen.
 - **Bosses made of several separate parts** can occasionally lose a hit when different players' games run different parts.
+- **With three or more players**, a hit made at the exact moment a boss changes hands can occasionally be lost.
 - **Joining a fight already in progress** skips the boss music and title.
 - **Testing.** The sync logic is covered by automated tests that simulate several players and bad connections, but it has had little testing in the real game so far. Please report problems.
 

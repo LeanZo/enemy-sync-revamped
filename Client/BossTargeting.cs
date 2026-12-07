@@ -7,69 +7,48 @@ using UnityEngine;
 namespace EnemySyncRevamped.Client;
 
 /// <summary>
-/// Large enemies switch between players every so often instead of chasing only their owner.
-/// Only the owner redirects its FSMs' references to the hero; everyone shows the current
-/// target's name in red.
+/// Bosses chase the players in turn. A boss's game only knows its own hero, in every check it makes,
+/// so a boss chases whoever runs it; now and then the owner hands it to the nearest other player
+/// (see <see cref="EnemySyncClient.UpdateBossTurn"/>). Everyone shows the chased player's name in red.
 /// </summary>
 internal static class BossTargeting {
     private static readonly List<ushort> Candidates = new();
-    private static readonly System.Random Random = new();
 
     private static ushort _taggedPlayer = ProtocolInfo.NoPlayer;
     private static TextMeshPro? _taggedText;
     private static Color _taggedOriginalColor;
     private static float _nextTagUpdate;
 
+    /// <summary>Another player must be this close to the boss to take it over (the server hands it over up to 30).</summary>
+    private const float TakeOverDistance = 28f;
+
     public static void UpdateOwner(SyncedEnemy root) {
         var core = root.Core;
         if (core == null) return;
-        if (!core.IsLarge || !EnemySync.Settings.BossTargetRotation || !root.gameObject.activeInHierarchy) {
-            if (core.TargetId != ProtocolInfo.NoPlayer) Restore(root);
-            return;
-        }
-
-        Players.FightCandidates(Candidates);
-        if (Candidates.Count < 2) {
-            // Alone: the game's own targeting is exactly right.
-            if (core.TargetId != ProtocolInfo.NoPlayer) Restore(root);
-            return;
-        }
-
-        double now = EnemySync.Host.Now;
-        if (!Candidates.Contains(core.TargetId) || now >= core.NextRetargetAt) {
-            Candidates.Remove(core.TargetId);
-            core.TargetId = Candidates[Random.Next(Candidates.Count)];
-            core.NextRetargetAt = now + 12 + Random.NextDouble() * 6;
-            Log.Verbose($"'{core.Key}' now targets player {core.TargetId}");
-        }
-
-        var target = Players.GetPlayerObject(core.TargetId);
-        if (target != null) Redirect(root, target);
-    }
-
-    /// <summary>Point every hero reference in the boss FSMs back at the local hero.</summary>
-    public static void Restore(SyncedEnemy root) {
-        if (root.Core != null) root.Core.TargetId = ProtocolInfo.NoPlayer;
-        var hero = Players.HeroObject;
-        if (hero != null) Redirect(root, hero);
-    }
-
-    private static void Redirect(SyncedEnemy root, GameObject target) {
-        var hero = Players.HeroObject;
-        if (hero == null) return;
-        foreach (var fsm in root.FsmComponents) {
-            if (fsm == null) continue;
-            var variables = fsm.FsmVariables?.GameObjectVariables;
-            if (variables == null) continue;
-            foreach (var variable in variables) {
-                if (variable == null) continue;
-                var value = variable.Value;
-                if (value == null || value == target) continue;
-                // On the owner's machine, an enemy FSM can only know the local hero, or a
-                // teammate we put there earlier.
-                if (value == hero || Players.IsRemotePlayerObject(value)) variable.Value = target;
+        int othersNear = 0;
+        if (core.IsLarge && EnemySync.Settings.BossTargetRotation && root.gameObject.activeInHierarchy) {
+            Players.FightCandidates(Candidates);
+            var at = root.transform.position;
+            foreach (ushort id in Candidates) {
+                if (id == Players.LocalId) continue;
+                var player = Players.GetPlayerObject(id);
+                if (player != null && Vector2.Distance(player.transform.position, at) < TakeOverDistance) othersNear++;
             }
         }
+        EnemySync.Client.UpdateBossTurn(core, othersNear, HeroFree());
+    }
+
+    /// <summary>Not held, stunned or in a cutscene.</summary>
+    private static bool HeroFree() {
+        var hero = Players.Hero;
+        return hero != null && hero.acceptingInput && !hero.controlReqlinquished && Players.LocalHeroCanFight;
+    }
+
+    /// <summary>This client stopped running the boss: its turn is over.</summary>
+    public static void Restore(SyncedEnemy root) {
+        if (root.Core == null) return;
+        root.Core.TargetId = ProtocolInfo.NoPlayer;
+        root.Core.TurnEndsAt = 0;
     }
 
     /// <summary>Shows the name of whoever the boss in this room is chasing in red.</summary>

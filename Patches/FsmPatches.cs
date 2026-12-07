@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using EnemySyncRevamped.Client;
 using EnemySyncRevamped.Core.Client;
 using HarmonyLib;
@@ -15,7 +17,12 @@ namespace EnemySyncRevamped.Patches;
 internal static class Patch_Fsm_DoTransition {
     private static bool Prefix(Fsm __instance, FsmTransition transition, ref bool __result) {
         if (!EnemySync.Active) return true;
-        if (!FsmGate.ShouldBlock(__instance, transition) && !HeroGate.RefusesEvent(__instance, transition)) return true;
+        if (FsmGate.ShouldBlock(__instance, transition)) {
+            // The owner left this state here: the copy stops too (see FsmStateEnd).
+            FsmStateEnd.OnRefused(__instance);
+        } else if (!HeroGate.RefusesEvent(__instance, transition)) {
+            return true;
+        }
         __result = false;
         return false;
     }
@@ -24,6 +31,8 @@ internal static class Patch_Fsm_DoTransition {
 /// <summary>What to undo after a state was entered or updated.</summary>
 internal struct FsmScope {
     public bool Random;
+    public bool Entering;
+    public Fsm? PreviousEntering;
     public List<(FsmOwnerDefault Target, FsmGameObject Original)>? Hero;
 }
 
@@ -44,6 +53,8 @@ internal static class Patch_Fsm_EnterState {
             uint seed = EnemySync.Client.OnFsmEnteringState(root, slot, state.Name);
             EnemySync.Client.Random.BeginEntry(slot, seed);
             __state.Random = true;
+            __state.PreviousEntering = FsmStateEnd.BeginEntering(__instance);
+            __state.Entering = true;
         } else if (!__instance.IsSubFsm) {
             return;
         }
@@ -53,6 +64,7 @@ internal static class Patch_Fsm_EnterState {
     private static Exception? Finalizer(Exception? __exception, FsmScope __state) {
         HeroStandIn.End(__state.Hero);
         if (__state.Random) EnemySync.Client.Random.EndEntry();
+        if (__state.Entering) FsmStateEnd.EndEntering(__state.PreviousEntering);
         RuntimeSpawns.PopFsm();
         return __exception;
     }
@@ -103,4 +115,32 @@ internal static class Patch_Fsm_LateUpdateState {
     private static void Prefix(Fsm __instance, FsmState state, out FsmScope __state) => FsmUpdateScope.Begin(__instance, state, out __state);
 
     private static Exception? Finalizer(Exception? __exception, FsmScope __state) => FsmUpdateScope.End(__exception, __state);
+}
+
+/// <summary>
+/// Where a state decides whether to run more of its actions (or to finish), PlayMaker asks whether
+/// the FSM is leaving the state. A copy whose own exit was refused counts as leaving too (see
+/// <see cref="FsmStateEnd"/>).
+/// </summary>
+[HarmonyPatch]
+internal static class Patch_FsmState_StopsWhereTheOwnerLeft {
+    private static IEnumerable<MethodBase> TargetMethods() {
+        yield return AccessTools.Method(typeof(FsmState), "ActivateActions");
+        yield return AccessTools.Method(typeof(FsmState), "CheckAllActionsFinished");
+    }
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) {
+        var leaving = AccessTools.PropertyGetter(typeof(Fsm), nameof(Fsm.IsSwitchingState));
+        var orEnded = AccessTools.Method(typeof(FsmStateEnd), nameof(FsmStateEnd.SwitchingOrEnded));
+        int replaced = 0;
+        foreach (var instruction in instructions) {
+            if ((instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) && instruction.operand is MethodInfo method && method == leaving) {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = orEnded;
+                replaced++;
+            }
+            yield return instruction;
+        }
+        if (replaced != 1) Log.Warn($"FsmState.{__originalMethod.Name}: expected one state-change check, found {replaced}");
+    }
 }

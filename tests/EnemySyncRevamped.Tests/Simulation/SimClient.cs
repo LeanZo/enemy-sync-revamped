@@ -21,6 +21,9 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     public CocoonCore Cocoon { get; }
     public SimHero Hero { get; }
     public HeroBrain Brain { get; }
+
+    /// <summary>Like Client/FsmStateEnd (the mod keeps one for the game).</summary>
+    public readonly StateEnds<SimFsm, string> StateEnds = new((fsm, state) => fsm.ActiveState != state);
     public CocoonStatusTracker Statuses { get; } = new();
     public SimRoom? Room { get; private set; }
     public bool Connected { get; private set; }
@@ -135,6 +138,8 @@ public sealed class SimClient : IClientHost, ICocoonHost {
         if (!Frozen) Brain.Update(dt);
         Room?.Update(dt);
         Sync.Update();
+        // Like Client/HeroWound.Update: let go of a grab this game no longer runs.
+        if (Sync.ShouldReleaseHeldHero(Hero.Grabbed)) Hero.Release();
         Cocoon.Update(dt);
     }
 
@@ -218,7 +223,14 @@ public sealed class SimClient : IClientHost, ICocoonHost {
 
     public IVisitor Visitor => Tyrant;
 
+    /// <summary>The local hero cannot be handed a boss turn while held (like BossTargeting.HeroFree).</summary>
     public void OnOwnerFrame(EnemyCore root) {
+        int othersNear = 0;
+        if (root.Body.IsActive) {
+            var pose = root.Body.Pose;
+            othersNear = TeammatesInRoom.Count(mate => mate.HeroCanFight && Math.Abs(mate.Hero.X - pose.X) < 28f);
+        }
+        Sync.UpdateBossTurn(root, othersNear, HeroCanFight && !Hero.Grabbed);
     }
 
     public void OnStopOwning(EnemyCore root) {

@@ -15,6 +15,12 @@ public interface IHeroBody {
     /// <summary>The game would ignore damage right now (invulnerability frames, parry, no-damage mode).</summary>
     bool Protected { get; }
 
+    /// <summary>
+    /// The Fractured Mask is equipped and whole: the game itself saves the hero from the next lethal
+    /// hit (it breaks and leaves 1 health). Only a bench or a real death repairs it.
+    /// </summary>
+    bool MaskWillSave { get; }
+
     int Health { get; }
     int BlueHealth { get; }
     int MaxHealth { get; }
@@ -53,6 +59,12 @@ public interface IHeroBody {
     void ForceDeath();
 
     bool TryGetHazardRespawn(out float x, out float y);
+
+    /// <summary>An enemy is holding the hero (a grab hides it and turns off its gravity): let go.</summary>
+    void ReleaseGrab();
+
+    /// <summary>After a revive: the hero is shown, animated and falls again, whatever happened while it was down.</summary>
+    void RestoreBody();
 }
 
 public interface ICocoonHost {
@@ -135,6 +147,8 @@ public sealed class CocoonCore {
         if (!_host.Active || _killInProgress) return false;
         if (IsDown) return true;
         if (!_hero.Exists || _hero.Dead) return false;
+        // The game's own save: the mask breaks and the hero keeps 1 health.
+        if (_hero.MaskWillSave) return false;
         if (!CocoonRules.IsLethal(_hero.Health, _hero.BlueHealth, amount)) return false;
         if (!CocoonRules.ShouldCocoon(_host.Settings.CocoonEnabled, _host.OtherStandingPlayers)) return false;
 
@@ -159,6 +173,7 @@ public sealed class CocoonCore {
         if (!_hero.Exists || _hero.Dead) return false;
         // Respect the game's own protection: a hit the game would ignore must not down the player.
         if (_hero.Protected) return false;
+        if (_hero.MaskWillSave) return false;
         if (!CocoonRules.IsLethal(_hero.Health, _hero.BlueHealth, damageAmount)) return false;
         if (!CocoonRules.ShouldCocoon(_host.Settings.CocoonEnabled, _host.OtherStandingPlayers)) return false;
         _phase = Phase.Pending;
@@ -253,6 +268,8 @@ public sealed class CocoonCore {
 
         // An enemy we simulate would keep chasing a hero who cannot fight: hand them over.
         _host.ReleaseAllOwnedEnemies();
+        // A grab would keep the hero hidden and floating.
+        _hero.ReleaseGrab();
 
         _hero.RelinquishControl();
         _hero.SetSpriteHidden(true);
@@ -283,6 +300,7 @@ public sealed class CocoonCore {
     private void Revive() {
         _hero.RemoveCocoon(burst: true);
         Exit(regainControl: true);
+        _hero.RestoreBody();
         _hero.PlayBreakFeedback();
 
         // Set health through the game so the health display and low-health effect match reality.

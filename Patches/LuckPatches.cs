@@ -49,3 +49,41 @@ internal static class Patch_GetRandomChild {
         return __exception;
     }
 }
+
+/// <summary>Room layouts: which cages, pillars or platforms a room shows.</summary>
+[HarmonyPatch(typeof(ActivateRandomChildren), "OnEnable")]
+internal static class Patch_ActivateRandomChildren {
+    private static void Prefix(ActivateRandomChildren __instance, out RoomLuck.Swap? __state) {
+        __state = RoomLuck.BeginScenePick(__instance, __instance.transform);
+    }
+
+    private static Exception? Finalizer(Exception? __exception, RoomLuck.Swap? __state) {
+        RoomLuck.EndScenePick(__state);
+        return __exception;
+    }
+}
+
+/// <summary>Spawn points and traps picked by a room's script (the Mist).</summary>
+[HarmonyPatch(typeof(GetRandomChildSceneSeed), nameof(GetRandomChildSceneSeed.OnEnter))]
+internal static class Patch_GetRandomChildSceneSeed {
+    private static void Prefix(GetRandomChildSceneSeed __instance, out RoomLuck.Swap? __state) {
+        var parent = __instance.Fsm.GetOwnerDefaultTarget(__instance.Parent);
+        __state = parent != null ? RoomLuck.BeginScenePick(__instance, parent.transform) : null;
+    }
+
+    private static Exception? Finalizer(Exception? __exception, RoomLuck.Swap? __state) {
+        RoomLuck.EndScenePick(__state);
+        return __exception;
+    }
+}
+
+/// <summary>The Mist: where each door of a maze room leads.</summary>
+[HarmonyPatch(typeof(MazeController), nameof(MazeController.Activate))]
+internal static class Patch_MazeController_Activate {
+    private static void Prefix(MazeController __instance, out bool __state) => __state = RoomLuck.BeginMaze(__instance);
+
+    private static Exception? Finalizer(Exception? __exception, bool __state) {
+        if (__state) RoomLuck.End();
+        return __exception;
+    }
+}

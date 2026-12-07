@@ -118,6 +118,12 @@ internal static class EnemyRegistry {
         var components = new List<PlayMakerFSM>();
         foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(true)) {
             if (fsm == null || IsStrongHitbox(fsm)) continue;
+            if (IsHeroGuard(fsm)) {
+                // Runs in each game for its own player (see HeroGuards), never copied from the owner.
+                var guarded = Get(fsm.GetComponent<HealthManager>());
+                if (guarded != null) guarded.Core.HasHeroGuard = true;
+                continue;
+            }
             string key = BuildKey(string.Empty, fsm.transform, null, root.transform) + ":" + fsm.FsmName;
             var slot = new FsmSlot(new PlayMakerFsmHandle(fsm), allocator.Allocate(key));
             slots.Add(slot);
@@ -126,6 +132,31 @@ internal static class EnemyRegistry {
         }
         root.Core.SetFsms(slots.ToArray());
         root.FsmComponents = components.ToArray();
+    }
+
+    /// <summary>See <see cref="HeroGuards"/>. Read from the FSM's saved data: it may not have started yet.</summary>
+    private static bool IsHeroGuard(PlayMakerFSM fsm) {
+        try {
+            var states = fsm.Fsm?.States;
+            if (states == null || states.Length == 0) return false;
+            var actions = new List<(string, string?)>();
+            foreach (var state in states) {
+                var data = state?.ActionData;
+                if (data == null) return false;
+                var calls = data.functionCallParams;
+                int call = 0;
+                foreach (string name in data.ActionNames) {
+                    string type = name.Substring(name.LastIndexOf('.') + 1);
+                    string? function = null;
+                    if (type == "SendMessage") function = calls != null && call < calls.Count ? calls[call++]?.FunctionName : null;
+                    actions.Add((type, function));
+                }
+            }
+            return HeroGuards.IsHeroGuard(actions);
+        } catch (Exception e) {
+            Log.Verbose($"Could not read FSM '{fsm.FsmName}': {e.Message}");
+            return false;
+        }
     }
 
     /// <summary>See <see cref="HeroAttacks.IsStrongHitbox"/>.</summary>

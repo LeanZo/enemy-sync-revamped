@@ -60,6 +60,12 @@ public sealed class SpawnTracker {
     private readonly List<Pending> _pending = new();
     private readonly List<Tracked> _tracked = new();
 
+    /// <summary>
+    /// Spawns of this room that died or were removed here. Numbers are never given out twice, so an
+    /// announcement for one of them is out of date: the owner sent it before it heard of the end.
+    /// </summary>
+    private readonly HashSet<uint> _gone = new();
+
     private sealed class Pending {
         public (uint Spawner, uint Prefab) Kind;
         public string Prefab = string.Empty;
@@ -192,6 +198,8 @@ public sealed class SpawnTracker {
             Remove(packet.SpawnId);
             return;
         }
+        // Paired with a new spawn of this game, it would bring back one that already died.
+        if (_gone.Contains(packet.SpawnId)) return;
 
         if (_client.Get(packet.SpawnId) != null) {
             // Already here: the owner confirms it.
@@ -228,6 +236,7 @@ public sealed class SpawnTracker {
     }
 
     private void Remove(uint spawnId) {
+        _gone.Add(spawnId);
         _notices.RemoveAll(n => n.Packet.SpawnId == spawnId);
         var tracked = _tracked.Find(t => t.Core.Id == spawnId);
         if (tracked == null || !IsCurrent(tracked) || tracked.Core.IsDeadNet || tracked.Core.Body.IsDead) return;
@@ -386,6 +395,7 @@ public sealed class SpawnTracker {
         if (index < 0) return;
         var tracked = _tracked[index];
         _tracked.RemoveAt(index);
+        if (tracked.Room == _client.CurrentRoom) _gone.Add(core.Id);
         if (core.IsDeadNet || tracked.Room != _client.CurrentRoom) return;
         var spawner = _client.Get(tracked.Kind.Spawner)?.Root;
         bool decides = core.Root.EffectiveRole == GroupRole.Owner || (spawner != null && spawner.EffectiveRole == GroupRole.Owner);
@@ -409,6 +419,7 @@ public sealed class SpawnTracker {
         _notices.Clear();
         _pending.Clear();
         _tracked.Clear();
+        _gone.Clear();
     }
 
     private bool IsCurrent(Tracked tracked) => ReferenceEquals(_client.Get(tracked.Core.Id), tracked.Core);

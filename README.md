@@ -19,7 +19,7 @@ An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) 
 
 ## Requirements
 
-- Hollow Knight: Silksong. This version was built and tested with game version 1.0.30000.
+- Hollow Knight: Silksong. This version was built and tested for game version 1.1.33404 (the update with the free DLC).
 - [BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/)
 - [SSMP](https://thunderstore.io/c/hollow-knight-silksong/p/SSMP/SSMP/) 0.3.1
 - **Every player, including the host, needs Enemy Sync Revamped, and the same version of it.**

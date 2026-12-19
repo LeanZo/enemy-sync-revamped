@@ -19,12 +19,12 @@ public static class HeroGuards {
 
     /// <summary>Actions that only look: at the hero, at ranges, at the enemy's own place; or wait.</summary>
     private static readonly HashSet<string> Looking = new() {
-        "CheckTargetDirection", "CheckAlertRange", "CheckAlertRangeByName", "FindAlertRange", "GetParent",
+        "CheckTargetDirection", "CheckAlertRange", "CheckAlertRangeByName", "CheckAlertRangeByNameV2", "FindAlertRange", "GetParent",
         "GetPosition", "GetPosition2D", "FloatTestToBool", "BoolTest", "BoolTestMulti", "FloatCompare", "Wait"
     };
 
-    /// <summary>Of those, the ones that check where the hero is.</summary>
-    private static readonly HashSet<string> LooksAtHero = new() { "CheckTargetDirection", "CheckAlertRange", "CheckAlertRangeByName" };
+    /// <summary>Of those, the ones that check where the hero is. The V2 range check came with game 1.1.</summary>
+    private static readonly HashSet<string> LooksAtHero = new() { "CheckTargetDirection", "CheckAlertRange", "CheckAlertRangeByName", "CheckAlertRangeByNameV2" };
 
     /// <summary>
     /// An FSM that does nothing but turn nail immunity on and off by where the hero is.

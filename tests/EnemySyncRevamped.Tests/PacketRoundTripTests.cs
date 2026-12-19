@@ -101,4 +101,33 @@ public class PacketRoundTripTests {
             }
         }
     }
+    /// <summary>
+    /// Each true/false setting of a hit survives on its own, and the ignore-block setting (game 1.1)
+    /// uses a spare bit of the same byte: the message keeps the size and layout version 1.0.3 reads.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(DamagePacket.CanWeakHit), 1)]
+    [InlineData(nameof(DamagePacket.CriticalHit), 2)]
+    [InlineData(nameof(DamagePacket.NonLethal), 4)]
+    [InlineData(nameof(DamagePacket.IgnoreBlock), 8)]
+    public void EachHitSetting_SurvivesAlone_InItsOwnBitOfTheLastByte(string name, byte bit) {
+        var sent = new DamagePacket { EntityId = 7, GroupId = 7, Amount = 13 };
+        typeof(DamagePacket).GetField(name)!.SetValue(sent, true);
+
+        var wire = new MemoryPacket();
+        sent.WriteData(wire);
+        byte[] bytes = wire.ToArray();
+        var plain = new MemoryPacket();
+        new DamagePacket { EntityId = 7, GroupId = 7, Amount = 13 }.WriteData(plain);
+        Assert.Equal(plain.ToArray().Length, bytes.Length);
+        Assert.Equal(bit, bytes[^1]);
+
+        var received = new DamagePacket();
+        var reading = MemoryPacket.From(bytes);
+        received.ReadData(reading);
+        Assert.True(reading.FullyRead);
+        foreach (var flag in new[] { nameof(DamagePacket.CanWeakHit), nameof(DamagePacket.CriticalHit), nameof(DamagePacket.NonLethal), nameof(DamagePacket.IgnoreBlock) }) {
+            Assert.Equal(flag == name, (bool)typeof(DamagePacket).GetField(flag)!.GetValue(received)!);
+        }
+    }
 }

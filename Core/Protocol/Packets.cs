@@ -257,6 +257,12 @@ public sealed class DamagePacket : ReliablePacket {
     private const byte FlagCriticalHit = 2;
     private const byte FlagNonLethal = 4;
 
+    /// <summary>
+    /// Since game 1.1. A spare bit of the same byte, so the message keeps its size and layout: an
+    /// older version of the addon reads it as before and ignores this bit.
+    /// </summary>
+    private const byte FlagIgnoreBlock = 8;
+
     public uint EntityId;
     public uint GroupId;
 
@@ -282,6 +288,9 @@ public sealed class DamagePacket : ReliablePacket {
     public bool CriticalHit;
     public bool NonLethal;
 
+    /// <summary>The attack goes through shields and invincible phases (game 1.1: HitInstance.IgnoreBlock).</summary>
+    public bool IgnoreBlock;
+
     public override void WriteData(IPacket packet) {
         packet.Write(EntityId);
         packet.Write(GroupId);
@@ -300,6 +309,7 @@ public sealed class DamagePacket : ReliablePacket {
         if (CanWeakHit) flags |= FlagCanWeakHit;
         if (CriticalHit) flags |= FlagCriticalHit;
         if (NonLethal) flags |= FlagNonLethal;
+        if (IgnoreBlock) flags |= FlagIgnoreBlock;
         packet.Write(flags);
     }
 
@@ -321,6 +331,7 @@ public sealed class DamagePacket : ReliablePacket {
         CanWeakHit = (flags & FlagCanWeakHit) != 0;
         CriticalHit = (flags & FlagCriticalHit) != 0;
         NonLethal = (flags & FlagNonLethal) != 0;
+        IgnoreBlock = (flags & FlagIgnoreBlock) != 0;
     }
 }
 

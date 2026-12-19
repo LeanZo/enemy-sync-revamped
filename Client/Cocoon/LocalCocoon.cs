@@ -1,10 +1,10 @@
 using System;
 using System.Collections;
+using System.Reflection;
 using EnemySyncRevamped.Core;
 using EnemySyncRevamped.Core.Client;
 using EnemySyncRevamped.Protocol;
 using GlobalEnums;
-using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -44,24 +44,28 @@ internal static class LocalCocoon {
     /// </summary>
     private static int GameDamage(HeroController hero, GameObject? source, HazardType hazard, int damage, DamagePropertyFlags flags) {
         if (damage <= 0) return 0;
+        if ((flags & DamagePropertyFlags.Self) != 0 && InteractManager.BlockingInteractable != null) return 0;
         bool flame = (flags & DamagePropertyFlags.Flame) != 0;
-        switch (hazard) {
-            case HazardType.SPIKES:
-            case HazardType.ACID:
-            case HazardType.COAL:
-            case HazardType.COAL_SPIKES:
-            case HazardType.ZAP:
-                damage = 1;
-                break;
-            case HazardType.LAVA:
-            case HazardType.STEAM:
-                damage = 2;
-                break;
-            case HazardType.RESPAWN_PIT:
-                return 0;
-            default:
-                if (flame || (flags & DamagePropertyFlags.Void) != 0) damage = 2;
-                break;
+        // Since game 1.1 a hit can keep its own damage on any hazard.
+        if ((flags & SinceGame11.HazardDamageOverride) == 0) {
+            switch (hazard) {
+                case HazardType.SPIKES:
+                case HazardType.ACID:
+                case HazardType.COAL:
+                case HazardType.COAL_SPIKES:
+                case HazardType.ZAP:
+                    damage = 1;
+                    break;
+                case HazardType.LAVA:
+                case HazardType.STEAM:
+                    damage = 2;
+                    break;
+                case HazardType.RESPAWN_PIT:
+                    return 0;
+                default:
+                    if (flame || (flags & DamagePropertyFlags.Void) != 0) damage = 2;
+                    break;
+            }
         }
         if (BossSceneController.IsBossScene && BossSceneController.Instance != null) {
             int level = BossSceneController.Instance.BossLevel;
@@ -79,18 +83,39 @@ internal static class LocalCocoon {
                 || hero.WillDoBellBindHit()) {
                 return 0;
             }
-            // Luck decides whether the dice block it.
-            var dice = GlobalSettings.Gameplay.LuckyDiceTool;
-            if (hazard == HazardType.ENEMY && dice != null && dice.IsEquipped) return 0;
         }
         var wire = GlobalSettings.Gameplay.BarbedWireTool;
         if (wire != null && wire.IsEquipped) damage = Mathf.FloorToInt(damage * GlobalSettings.Gameplay.BarbedWireDamageTakenMultiplier);
         if ((hazard == HazardType.SPIKES || hazard == HazardType.COAL_SPIKES) && state.downTravelling) return 0;
+        // Since game 1.1 a scene can make the hero take no damage at all.
+        if (SinceGame11.BlocksDamage(hero)) return 0;
+        // Luck decides whether the dice block it.
+        var dice = GlobalSettings.Gameplay.LuckyDiceTool;
+        if (hazard == HazardType.ENEMY && dice != null && dice.IsEquipped) return 0;
         if ((hazard == HazardType.LAVA || flame) && damage > 1 && hero.IsLavaBellActive()) damage /= 2;
+        // Since game 1.1 the Deep Pearl takes one off a hit when it is charged.
+        if (damage > 0 && SinceGame11.DeepPearlReady(hero)) damage--;
         if (hero.takeNoDamage || ToolItemManager.ActiveState == ToolsActiveStates.Cutscene) return 0;
+        if (CheatManager.Invincibility != CheatManager.InvincibilityStates.Off && CheatManager.Invincibility != CheatManager.InvincibilityStates.PreventDeath) return 0;
         var game = GameManager.instance;
         if (game != null && game.sm != null && game.sm.HeroKeepHealth) return 0;
         return damage;
+    }
+
+    /// <summary>
+    /// Parts of the game's damage rules that game 1.1 added. Found by name, so the addon still runs
+    /// against either game version; on a game without them they never apply.
+    /// </summary>
+    private static class SinceGame11 {
+        public static readonly DamagePropertyFlags HazardDamageOverride =
+            Enum.TryParse("HazardDamageOverride", out DamagePropertyFlags flag) ? flag : 0;
+
+        private static readonly FieldInfo? BlockDamage = typeof(HeroController).GetField("blockDamage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly MethodInfo? DeepPearl = GameCalls.WithOptionalRest(typeof(HeroController), "IsDeepPearlActive");
+
+        public static bool BlocksDamage(HeroController hero) => BlockDamage?.GetValue(hero) is true;
+
+        public static bool DeepPearlReady(HeroController hero) => DeepPearl != null && DeepPearl.Invoke(hero, Array.Empty<object>()) is true;
     }
 
     private static bool IsTerrainHazard(HazardType hazard) {
@@ -145,7 +170,6 @@ internal static class LocalCocoon {
     private sealed class UnityHero : IHeroBody {
         private CocoonVisual? _visual;
         private Renderer? _hiddenRenderer;
-        private RigidbodyType2D _savedBodyType;
         private bool _frozen;
         private GameObject? _killSource;
 
@@ -200,16 +224,16 @@ internal static class LocalCocoon {
                 return;
             }
             if (frozen) {
-                if (!_frozen) {
-                    _savedBodyType = body.bodyType;
-                    _frozen = true;
-                }
+                _frozen = true;
                 body.bodyType = RigidbodyType2D.Kinematic;
                 body.linearVelocity = Vector2.zero;
                 body.angularVelocity = 0f;
             } else if (_frozen) {
                 _frozen = false;
-                body.bodyType = _savedBodyType;
+                // A living hero always has its physics on, as the game's own respawns set it. It must not
+                // get back what it had when it went down: a grab may have turned physics off then, and
+                // the revived hero would float through the ground. A dead hero's body is the game's.
+                if (!Dead) body.bodyType = RigidbodyType2D.Dynamic;
             }
         }
 
@@ -276,32 +300,93 @@ internal static class LocalCocoon {
                 Object.DontDestroyOnLoad(_killSource);
             }
             _killSource.transform.position = hero.transform.position;
-            hero.TakeDamage(_killSource, CollisionSide.other, 999, HazardType.NON_HAZARD);
+            // Through reflection: game updates add parameters to TakeDamage (see GameCalls).
+            var takeDamage = TakeDamageCall.Value ?? throw new InvalidOperationException("the hero's damage function was not found");
+            takeDamage.Invoke(hero, GameCalls.ArgsWithDefaults(takeDamage, _killSource, CollisionSide.other, 999, HazardType.NON_HAZARD));
         }
 
         public void ForceDeath() {
             var hero = Hc;
             if (hero == null) return;
-            // HeroController.Die is private in the game: call it through reflection.
-            var die = AccessTools.Method(typeof(HeroController), "Die", new[] { typeof(bool), typeof(bool) });
-            if (die?.Invoke(hero, new object[] { false, false }) is IEnumerator routine) {
+            // HeroController.Die is private, and game 1.1 changed its parameters (see GameCalls).
+            var die = DeathRoutine.Value;
+            if (die != null && die.Invoke(hero, GameCalls.OrdinaryDeathArgs(die)) is IEnumerator routine) {
                 hero.playerData.health = 0;
                 hero.StartCoroutine(routine);
-            } else {
-                throw new InvalidOperationException("the hero's death routine was not found");
+                return;
             }
+            // Last way: since game 1.1, the game's own check for a hero left with no health.
+            var check = DeathCheck.Value ?? throw new InvalidOperationException("the hero's death routine was not found");
+            hero.playerData.health = 0;
+            check.Invoke(hero, Array.Empty<object>());
         }
+
+        private static readonly Lazy<MethodInfo?> TakeDamageCall = new(() => GameCalls.WithOptionalRest(typeof(HeroController), "TakeDamage",
+            typeof(GameObject), typeof(CollisionSide), typeof(int), typeof(HazardType)));
+
+        private static readonly Lazy<MethodInfo?> DeathRoutine = new(() => GameCalls.DeathRoutine(typeof(HeroController)));
+
+        private static readonly Lazy<MethodInfo?> DeathCheck = new(() => GameCalls.WithOptionalRest(typeof(HeroController), "CheckDeathCatch"));
+
+        private static readonly Lazy<MethodInfo?> ResetMotionCall = new(() => GameCalls.WithOptionalRest(typeof(HeroController), "ResetMotion"));
 
         public void ReleaseGrab() => HeroWound.ForceRelease();
 
+        /// <summary>
+        /// What the game itself resets when it brings the hero back (HeroController.HazardRespawnReset
+        /// and Respawn): whatever grabbed, carried or hid the hero when it went down may have left any
+        /// of it behind, and then the revived hero floats through the ground or cannot move.
+        /// </summary>
         public void RestoreBody() {
             var hero = Hc;
-            if (hero == null) return;
-            ReleaseGrab();
-            hero.EnableRenderer();
-            hero.StartAnimationControl();
-            var body = hero.GetComponent<Rigidbody2D>();
-            if (body != null && body.gravityScale == 0f) hero.AffectedByGravity(true);
+            if (hero == null || Dead) return;
+            Step("grab", ReleaseGrab);
+            Step("locks", () => {
+                // An enemy's grab can lock the hero's gravity, control or animation until it lets go.
+                if (hero.HeroLockState != HeroLockStates.None) hero.RemoveLockStates(hero.HeroLockState);
+            });
+            Step("body", () => {
+                var body = hero.GetComponent<Rigidbody2D>();
+                if (body == null) return;
+                body.simulated = true;
+                body.bodyType = RigidbodyType2D.Dynamic;
+            });
+            Step("collider", () => {
+                var collider = hero.GetComponent<Collider2D>();
+                if (collider != null) collider.enabled = true;
+            });
+            Step("layer", () => hero.gameObject.layer = (int)PhysLayers.PLAYER);
+            Step("hitbox", () => {
+                HeroBox.Inactive = false;
+                if (hero.heroBox != null) hero.heroBox.HeroBoxNormal();
+            });
+            Step("stun", () => hero.IsStunned = false);
+            // Stops any dash, jump or bounce that was going on, zeroes the speed and sets gravity back to normal.
+            Step("motion", () => {
+                // Private in the game: called by reflection.
+                var reset = ResetMotionCall.Value;
+                if (reset != null) reset.Invoke(hero, GameCalls.ArgsWithDefaults(reset));
+            });
+            Step("look", () => {
+                hero.EnableRenderer();
+                hero.StartAnimationControl();
+            });
+            Step("gravity", () => {
+                hero.AffectedByGravity(true);
+                // Turning gravity back on restores the value saved when it was turned off, which is 0
+                // if something else had already set it to 0: then the hero would float.
+                var body = hero.GetComponent<Rigidbody2D>();
+                if (body != null && body.gravityScale <= Mathf.Epsilon) hero.ResetGravity();
+            });
+        }
+
+        /// <summary>One part of <see cref="RestoreBody"/>: a failure must not stop the others.</summary>
+        private static void Step(string what, Action step) {
+            try {
+                step();
+            } catch (Exception e) {
+                global::EnemySyncRevamped.Client.Log.WarnOnce("restore-" + what, $"Could not restore the hero's {what} after a revive: {e.Message}");
+            }
         }
 
         public bool TryGetHazardRespawn(out float x, out float y) {

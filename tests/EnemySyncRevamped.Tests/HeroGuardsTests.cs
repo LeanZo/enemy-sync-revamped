@@ -39,6 +39,14 @@ public class HeroGuardsTests {
     }
 
     [Fact]
+    public void AGuardUsingTheRangeCheckAddedInGame11_IsAGuard() {
+        Assert.True(HeroGuards.IsHeroGuard(new[] {
+            Send("SetImmuneToNailAttacks"), Do("CheckAlertRangeByNameV2"),
+            Send("SetImmuneToNailAttacks"), Do("CheckAlertRangeByNameV2")
+        }));
+    }
+
+    [Fact]
     public void AnFsmThatDoesAnythingElse_IsNotAGuard() {
         var guard = new[] { Send("SetImmuneToNailAttacks"), Do("CheckTargetDirection") };
         // Moves, animates, sends events or calls something else: its effects must stay the same for everyone.

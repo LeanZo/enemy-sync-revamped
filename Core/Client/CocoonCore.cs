@@ -368,7 +368,9 @@ public sealed class CocoonCore {
         try {
             _hero.Kill();
         } catch (Exception e) {
+            // The game refused the call (a game update can change it): no point waiting for the hit.
             _host.Log($"Normal death failed, using fallback: {e.Message}");
+            ForceDeath();
         }
     }
 
@@ -380,6 +382,14 @@ public sealed class CocoonCore {
         if (_killFallbackUsed || now - _killStartedAt < KillFallbackDelay) return;
 
         // The hit did not land (e.g. invulnerability frames): start the death sequence directly.
+        ForceDeath();
+    }
+
+    /// <summary>
+    /// Starts the death sequence directly. If the game refuses that too, the player stays standing,
+    /// with control: a later lethal hit downs them again as usual, or kills them if nobody can help.
+    /// </summary>
+    private void ForceDeath() {
         _killFallbackUsed = true;
         try {
             _hero.ForceDeath();

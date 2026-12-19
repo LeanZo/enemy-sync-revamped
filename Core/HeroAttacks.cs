@@ -28,6 +28,9 @@ public static class HeroAttacks {
     /// </summary>
     public static bool IsHitReport(string? eventName) => eventName is "MULTI HIT CONNECT" or "CANCEL MULTI HIT";
 
+    /// <summary>A PlayMaker action that hurts the hero directly, by its type name (every version of DamageHeroDirectly).</summary>
+    public static bool IsDirectHeroDamage(string typeName) => typeName.StartsWith("DamageHeroDirectly", StringComparison.Ordinal);
+
     /// <summary>An event that makes the hero's FSM hold the hero in a grab.</summary>
     public static bool IsGrab(string? eventName) => eventName is "HERO GRAB" or "HERO GRAB VULNERABLE";
 
@@ -37,9 +40,16 @@ public static class HeroAttacks {
     /// <summary>An event that starts a strong hit, a grab or a stun in <see cref="HeroWoundFsm"/> (not one that ends it).</summary>
     public static bool TakesHero(string? eventName) {
         if (eventName == null) return false;
-        if (eventName is "HERO GRAB" or "HERO GRAB VULNERABLE" or "WOUND START") return true;
+        // BONK BACK (game 1.1): knocked back off a boss's shield.
+        if (eventName is "HERO GRAB" or "HERO GRAB VULNERABLE" or "WOUND START" or "BONK BACK") return true;
         if (eventName.StartsWith("ROAR ENTER", StringComparison.Ordinal)) return true;
         if (eventName.StartsWith("ROAR BURST ENTER", StringComparison.Ordinal)) return true;
         return eventName.StartsWith("MULTI ", StringComparison.Ordinal) && eventName != "MULTI HIT RELEASE";
     }
+
+    /// <summary>
+    /// An event an enemy's grab sends to the hero's other FSMs, which cancels what the hero is doing
+    /// (a heal, an attack, a parry). Since game 1.1 more grabs use it.
+    /// </summary>
+    public static bool InterruptsHero(string? eventName) => eventName is "HERO DAMAGED" or "HERO GRAB BREAK" or "PARRIED";
 }

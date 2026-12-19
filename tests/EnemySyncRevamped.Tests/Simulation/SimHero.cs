@@ -179,9 +179,22 @@ public sealed class SimHero : IHeroBody {
     public void PlayStrikeFeedback(float direction) => StrikeFeedbackCount++;
     public void PlayBreakFeedback() => BreakFeedbackCount++;
 
-    public void Kill() => TakeDamage(999);
+    /// <summary>The game refuses the normal death call, as game 1.1 did to the addon built for 1.0.</summary>
+    public bool KillRefused;
+
+    /// <summary>The game refuses the direct death call too.</summary>
+    public bool ForceDeathRefused;
+
+    public int ForceDeathCalls { get; private set; }
+
+    public void Kill() {
+        if (KillRefused) throw new MissingMethodException("HeroController", "TakeDamage");
+        TakeDamage(999);
+    }
 
     public void ForceDeath() {
+        ForceDeathCalls++;
+        if (ForceDeathRefused) throw new InvalidOperationException("the hero's death routine was not found");
         Health = 0;
         DisplayedHealth = 0;
         Die();

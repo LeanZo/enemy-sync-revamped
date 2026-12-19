@@ -89,9 +89,20 @@ internal static class Patch_HealthManager_TakeDamage {
             EffectsType = (byte)hit.HitEffectsType,
             CanWeakHit = hit.CanWeakHit,
             CriticalHit = hit.CriticalHit,
-            NonLethal = hit.NonLethal
+            NonLethal = hit.NonLethal,
+            IgnoreBlock = HitSinceGame11.IgnoresBlock(hit)
         };
     }
+}
+
+/// <summary>
+/// Parts of a hit that game 1.1 added. Found by name, so the addon still runs against either game
+/// version; on a game without them they read as false.
+/// </summary>
+internal static class HitSinceGame11 {
+    private static readonly System.Reflection.FieldInfo? IgnoreBlock = typeof(HitInstance).GetField("IgnoreBlock");
+
+    public static bool IgnoresBlock(in HitInstance hit) => IgnoreBlock != null && IgnoreBlock.GetValue(hit) is true;
 }
 
 /// <summary>Only the owner decides when an enemy dies; everyone else runs the death when told.</summary>
@@ -163,4 +174,24 @@ internal static class Patch_Hero_NoSilkFromTeammateHits {
     }
 
     private static bool Prefix() => !EnemySync.Client.ApplyingRemoteDamage;
+}
+
+/// <summary>
+/// Since game 1.1, resting at a bench brings some dead enemies of the room back to life
+/// (RespawnEnemyInScene). Only the resting player's game does it, so with teammates in the room
+/// that player would fight enemies nobody else has. Then they stay dead, as for everyone else.
+/// The type is found by name, so on an older game this patch is simply not applied.
+/// </summary>
+[HarmonyPatch]
+internal static class Patch_RespawnEnemyInScene_Respawn {
+    private static MethodBase? Target() {
+        var type = AccessTools.TypeByName("RespawnEnemyInScene");
+        return type != null ? AccessTools.DeclaredMethod(type, "Respawn", Type.EmptyTypes) : null;
+    }
+
+    private static bool Prepare() => Target() != null;
+
+    private static MethodBase TargetMethod() => Target()!;
+
+    private static bool Prefix() => !EnemySync.Active || !EnemySync.Client.HasAudience;
 }

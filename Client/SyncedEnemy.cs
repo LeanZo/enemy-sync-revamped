@@ -99,9 +99,10 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
     public void TakeHit(DamagePacket packet, float multiplier, ushort attackerId) {
         // What HealthManager.Hit checks before damage: dead, or blocking hits from that side
         // (invincible phases, shields). The teammate's copy may not have been invincible yet.
+        // Some attacks go through blocking (game 1.1).
         if (Hm.GetIsDead()) return;
         int side = DirectionUtils.GetCardinalDirection(packet.Direction);
-        if (Hm.IsBlockingByDirection(side, (AttackTypes)packet.AttackType, (SpecialTypes)packet.SpecialType)) return;
+        if (!packet.IgnoreBlock && Hm.IsBlockingByDirection(side, (AttackTypes)packet.AttackType, (SpecialTypes)packet.SpecialType)) return;
 
         var attacker = Players.GetPlayerObject(attackerId);
         var hit = new HitInstance {
@@ -119,7 +120,10 @@ internal sealed class SyncedEnemy : MonoBehaviour, IEnemyBody {
             CriticalHit = packet.CriticalHit,
             NonLethal = packet.NonLethal,
             IsFirstHit = true,
-            IsHeroDamage = false
+            IsHeroDamage = false,
+            // The teammate's hit must not feed this player's own hit bonuses (Deep Pearl recharge,
+            // Hunter crest meter, Reaper bundles): their game gives them to the teammate.
+            SilkGeneration = HitSilkGeneration.None
         };
         // Nail immunity that depends on where this game's player stands does not count: the
         // teammate's own game already checked theirs (see HeroGuards).

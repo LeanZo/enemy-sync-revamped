@@ -175,11 +175,25 @@ public class HeroAttacksTests {
     [InlineData("MULTI WOUND", true)]
     [InlineData("HERO GRAB", true)]
     [InlineData("ROAR ENTER", true)]
+    [InlineData("BONK BACK", true)]
     [InlineData("MULTI HIT RELEASE", false)]
     [InlineData("ROAR EXIT", false)]
     [InlineData("FINISHED", false)]
     [InlineData(null, false)]
     public void OnlyStartsOfHoldsAndStuns_TakeTheHero_NeverTheirEnd(string? eventName, bool expected) {
         Assert.Equal(expected, HeroAttacks.TakesHero(eventName));
+    }
+
+    /// <summary>What a grab sends to the hero's other FSMs and cancels a heal or an attack; never a release.</summary>
+    [Theory]
+    [InlineData("HERO DAMAGED", true)]
+    [InlineData("HERO GRAB BREAK", true)]
+    [InlineData("PARRIED", true)]
+    [InlineData("HERO GRAB RELEASE", false)]
+    [InlineData("HERO GRAB RELEASE FORCED", false)]
+    [InlineData("FINISHED", false)]
+    [InlineData(null, false)]
+    public void OnlyEventsThatCancelWhatTheHeroDoes_InterruptIt(string? eventName, bool expected) {
+        Assert.Equal(expected, HeroAttacks.InterruptsHero(eventName));
     }
 }

@@ -50,6 +50,35 @@ internal static class Patch_GetRandomChild {
     }
 }
 
+/// <summary>
+/// Since game 1.1: a room's script picks one of a group's children without repeats (GetRandomFromChildList).
+/// Same shared pick as <see cref="Patch_GetRandomChild"/>. Found by name, so on an older game this
+/// patch is simply not applied.
+/// </summary>
+[HarmonyPatch]
+internal static class Patch_GetRandomFromChildList {
+    private static readonly System.Type? Action = AccessTools.TypeByName("HutongGames.PlayMaker.Actions.GetRandomFromChildList");
+    private static readonly System.Reflection.FieldInfo? TargetField = Action != null ? AccessTools.DeclaredField(Action, "Target") : null;
+
+    private static System.Reflection.MethodBase? Target() => Action != null && TargetField != null ? AccessTools.DeclaredMethod(Action, "OnEnter") : null;
+
+    private static bool Prepare() => Target() != null;
+
+    private static System.Reflection.MethodBase TargetMethod() => Target()!;
+
+    private static void Prefix(HutongGames.PlayMaker.FsmStateAction __instance, out bool __state) {
+        __state = false;
+        if (TargetField?.GetValue(__instance) is not HutongGames.PlayMaker.FsmOwnerDefault target) return;
+        var parent = __instance.Fsm.GetOwnerDefaultTarget(target);
+        __state = parent != null && RoomLuck.Begin(parent.transform, __instance.Fsm);
+    }
+
+    private static Exception? Finalizer(Exception? __exception, bool __state) {
+        if (__state) RoomLuck.End();
+        return __exception;
+    }
+}
+
 /// <summary>Room layouts: which cages, pillars or platforms a room shows.</summary>
 [HarmonyPatch(typeof(ActivateRandomChildren), "OnEnable")]
 internal static class Patch_ActivateRandomChildren {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.4 (2026-12-19)
+
+For game version 1.1.33404, the update with the free DLC. Every player needs to update.
+
+### Fixed
+
+- Holding TAB to give up while downed did nothing: the percentage filled up, but you did not die. The game update had changed the game's functions the addon uses to end your life.
+- After being revived from a cocoon, Hornet could float with no ground under her, rise with jump and sink with the cloak, and fall through the whole map. Being revived now puts Hornet's body back to normal, the same way the game does when it brings her back after spikes or a fall.
+- Enemies run by another player's game could hurt you with some new scripted hits from the update.
+- Since the update, many grabs block the grabbed player's doors. When a teammate was grabbed, your doors could be blocked too, and could stay blocked until you left the room some other way.
+- A teammate being grabbed could cancel your heal or your attack.
+- Some new boss moves that happened to a teammate also reached you: being knocked back off a boss's shield, becoming invincible or unable to take damage for a while, and a special look for your next death.
+- Some attacks go through shields and invincible phases since the update. When such an attack hit an enemy run by another player's game, the enemy took no damage there, and its health jumped back on your screen.
+- Your teammates' hits on enemies your game runs charged your new Deep Pearl. They also filled your Hunter crest meter and gave you Reaper silk bundles.
+- Resting at a bench brought some dead enemies back only for you, while teammates still saw them dead. With a teammate in the room, those enemies now stay dead for everyone.
+- The addon's check for whether a hit would down you knows the new ways the game reduces or blocks damage (such as the Deep Pearl).
+
 ## 1.0.3 (2026-12-07)
 
 Every player needs to update. Version 1.0.3 does not work together with older versions.

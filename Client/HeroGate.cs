@@ -68,11 +68,20 @@ internal static class HeroGate {
     /// </summary>
     public static bool RefusesEvent(Fsm fsm, FsmTransition? transition) {
         string? eventName = transition?.EventName;
-        if (fsm.Name != HeroAttacks.HeroWoundFsm || !HeroAttacks.TakesHero(eventName)) return false;
+        if (fsm.Name != HeroAttacks.HeroWoundFsm || !HeroAttacks.TakesHero(eventName)) {
+            // Nor cancel what the local hero is doing (a heal, an attack) through its other FSMs.
+            return HeroAttacks.InterruptsHero(eventName) && IsOnLocalHero(fsm) && BlocksNow();
+        }
         if (BlocksNow()) return true;
         // Remember who holds the local hero, to let go if that stops being this game's enemy.
         if (EnemySync.Active && HeroAttacks.IsGrab(eventName)) EnemySync.Client.OnLocalHeroGrabbed(ExecutingRoot(out _));
         return false;
+    }
+
+    private static bool IsOnLocalHero(Fsm fsm) {
+        var hero = HeroController.SilentInstance;
+        var owner = fsm.GameObject;
+        return hero != null && owner != null && owner.transform.IsChildOf(hero.transform);
     }
 
     /// <summary>It really touched the local hero, whoever runs its enemy (see <see cref="HeroAttacks.IsStrongHitbox"/>).</summary>

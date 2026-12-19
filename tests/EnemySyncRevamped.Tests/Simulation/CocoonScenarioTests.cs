@@ -109,6 +109,61 @@ public class CocoonScenarioTests {
             "the host still sees a cocoon\n" + Describe(host, friend));
     }
 
+    /// <summary>
+    /// Game 1.1 changed the hero's damage function, so the addon's normal death call failed. Giving
+    /// up must still kill the player, at once and only once, through the direct death sequence.
+    /// </summary>
+    [Fact]
+    public void GivingUp_WhenTheGameRefusesTheNormalDeath_StillKillsAtOnce() {
+        var (world, host, friend) = TwoPlayers(NetProfile.Lan, Bench());
+        friend.Hero.KillRefused = true;
+        friend.Hero.SetHealth(1);
+        friend.Hero.TakeDamage(1);
+        world.Run(0.2);
+        Assert.True(friend.Cocoon.IsCocooned);
+
+        friend.GiveUpHeld = true;
+        Assert.True(world.RunUntil(() => !friend.Cocoon.IsDown, 3), Describe(host, friend));
+        // No waiting for a hit that cannot land: the direct death runs in the same frame.
+        Assert.True(friend.Hero.Dead, "the player gave up but is still alive\n" + Describe(host, friend));
+        Assert.Equal(1, friend.Hero.ForceDeathCalls);
+        Assert.Equal(1, friend.Count("hero-died"));
+        Assert.True(world.RunUntil(() => !host.Statuses.TryGetCocoon(friend.Id, out _, out _), 3),
+            "the host still sees a cocoon\n" + Describe(host, friend));
+    }
+
+    /// <summary>
+    /// If the game refuses every way to die, the player is left standing and in control, and the
+    /// give-up does not repeat by itself: it must never leave the player stuck or looping.
+    /// </summary>
+    [Fact]
+    public void GivingUp_WhenTheGameRefusesEveryDeath_LeavesThePlayerStandingAndInControl() {
+        var (world, host, friend) = TwoPlayers(NetProfile.Lan, Bench());
+        friend.Hero.KillRefused = true;
+        friend.Hero.ForceDeathRefused = true;
+        friend.Hero.SetHealth(1);
+        friend.Hero.TakeDamage(1);
+        world.Run(0.2);
+        Assert.True(friend.Cocoon.IsCocooned);
+
+        friend.GiveUpHeld = true;
+        Assert.True(world.RunUntil(() => !friend.Cocoon.IsDown, 3), Describe(host, friend));
+        world.Run(3);
+
+        Assert.False(friend.Cocoon.IsDown);
+        Assert.False(friend.Cocoon.KillInProgress);
+        Assert.False(friend.Hero.Dead);
+        Assert.Equal(1, friend.Hero.ForceDeathCalls);
+        Assert.True(friend.Hero.AcceptingInput && !friend.Hero.SpriteHidden && !friend.Hero.CocoonVisible && !friend.Hero.Frozen);
+        Assert.Equal(CocoonStatus.Standing, host.Statuses.GetStatus(friend.Id));
+
+        // Later hits work as usual again: the next lethal one downs the player.
+        friend.Hero.InvulnerableUntil = -1;
+        friend.Hero.TakeDamage(1);
+        world.Run(0.2);
+        Assert.True(friend.Cocoon.IsCocooned);
+    }
+
     [Theory]
     [MemberData(nameof(Networks), MemberType = typeof(Scenarios))]
     public void BossOwnerGoingDown_HandsTheBossToTheStandingPlayer(NetProfile network) {

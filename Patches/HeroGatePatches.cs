@@ -1,6 +1,12 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using EnemySyncRevamped.Client;
+using EnemySyncRevamped.Core;
 using GlobalEnums;
 using HarmonyLib;
+using HutongGames.PlayMaker;
 using UnityEngine;
 
 namespace EnemySyncRevamped.Patches;
@@ -127,21 +133,28 @@ internal static class Gate_TakeChompDamage {
     private static bool Prefix() => !HeroGate.BlocksNow();
 }
 
-// The direct-hit actions change the hero (parry, invincibility) before calling TakeDamage, so
-// they are stopped as a whole.
-
-[HarmonyPatch(typeof(HutongGames.PlayMaker.Actions.DamageHeroDirectly), nameof(HutongGames.PlayMaker.Actions.DamageHeroDirectly.OnEnter))]
+/// <summary>
+/// The direct-hit actions change the hero (parry, invincibility) before calling TakeDamage, so they
+/// are stopped as a whole. Every version is found by name (DamageHeroDirectly, V2, and V3 since game
+/// 1.1), so one a game update adds is stopped too.
+/// </summary>
+[HarmonyPatch]
 internal static class Gate_DamageHeroDirectly {
-    private static bool Prefix(HutongGames.PlayMaker.Actions.DamageHeroDirectly __instance) {
-        if (!HeroGate.BlocksNow()) return true;
-        __instance.Finish();
-        return false;
+    private static IEnumerable<MethodBase> TargetMethods() {
+        Type[] types;
+        try {
+            types = typeof(HutongGames.PlayMaker.Actions.DamageHeroDirectly).Assembly.GetTypes();
+        } catch (ReflectionTypeLoadException e) {
+            types = e.Types.Where(t => t != null).ToArray()!;
+        }
+        foreach (var type in types) {
+            if (!typeof(FsmStateAction).IsAssignableFrom(type) || !HeroAttacks.IsDirectHeroDamage(type.Name)) continue;
+            var onEnter = AccessTools.DeclaredMethod(type, nameof(FsmStateAction.OnEnter));
+            if (onEnter != null) yield return onEnter;
+        }
     }
-}
 
-[HarmonyPatch(typeof(HutongGames.PlayMaker.Actions.DamageHeroDirectlyV2), nameof(HutongGames.PlayMaker.Actions.DamageHeroDirectlyV2.OnEnter))]
-internal static class Gate_DamageHeroDirectlyV2 {
-    private static bool Prefix(HutongGames.PlayMaker.Actions.DamageHeroDirectlyV2 __instance) {
+    private static bool Prefix(FsmStateAction __instance) {
         if (!HeroGate.BlocksNow()) return true;
         __instance.Finish();
         return false;
@@ -160,5 +173,79 @@ internal static class Gate_RoarEvents {
         var hero = HeroController.SilentInstance;
         if (hero == null || go != hero.gameObject) return true;
         return !HeroGate.BlocksNow();
+    }
+}
+
+// Added by game 1.1 and found by name, so on an older game these patches are simply not applied.
+// As above, only taking something from the local hero is refused; undoing it always goes through.
+
+/// <summary>Grabs block the grabbed hero's doors while they hold it (SetHeroSceneTransitionBlock).</summary>
+[HarmonyPatch]
+internal static class Gate_SetHeroSceneTransitionBlock {
+    private static readonly Type? Action = AccessTools.TypeByName("HutongGames.PlayMaker.Actions.SetHeroSceneTransitionBlock");
+    private static readonly FieldInfo? SetBlocked = Action != null ? AccessTools.DeclaredField(Action, "setBlocked") : null;
+    private static readonly FieldInfo? ResetOnExit = Action != null ? AccessTools.DeclaredField(Action, "resetOnExit") : null;
+
+    private static MethodBase? Method(string name) => Action != null ? AccessTools.DeclaredMethod(Action, name) : null;
+
+    private static bool Prepare() => SetBlocked != null && ResetOnExit != null && Method(nameof(FsmStateAction.OnEnter)) != null && Method(nameof(FsmStateAction.OnExit)) != null;
+
+    private static IEnumerable<MethodBase> TargetMethods() {
+        yield return Method(nameof(FsmStateAction.OnEnter))!;
+        yield return Method(nameof(FsmStateAction.OnExit))!;
+    }
+
+    private static bool Prefix(FsmStateAction __instance, MethodBase __originalMethod) {
+        bool entering = __originalMethod.Name == nameof(FsmStateAction.OnEnter);
+        bool blocked = SetBlocked!.GetValue(__instance) is FsmBool set && set.Value;
+        // On leaving the state it sets the opposite, if asked to.
+        if (!entering && !(ResetOnExit!.GetValue(__instance) is FsmBool reset && reset.Value)) return true;
+        bool blocks = entering ? blocked : !blocked;
+        if (!blocks || !HeroGate.BlocksNow()) return true;
+        if (entering) __instance.Finish();
+        return false;
+    }
+}
+
+/// <summary>A boss's capture makes the hero take no damage while it holds them (SetBlockDamage).</summary>
+[HarmonyPatch]
+internal static class Gate_SetBlockDamage {
+    private static MethodBase? Target() => AccessTools.DeclaredMethod(typeof(HeroController), "SetBlockDamage", new[] { typeof(bool) });
+
+    private static bool Prepare() => Target() != null;
+
+    private static MethodBase TargetMethod() => Target()!;
+
+    private static bool Prefix(bool block) => !block || !HeroGate.BlocksNow();
+}
+
+/// <summary>A boss's kill picks how the hero's next death looks (SetHeroDeathPrefabOverride).</summary>
+[HarmonyPatch]
+internal static class Gate_SetHeroDeathPrefabOverride {
+    private static MethodBase? Target() => AccessTools.DeclaredMethod(typeof(HeroController), "SetHeroDeathPrefabOverride", new[] { typeof(GameObject) });
+
+    private static bool Prepare() => Target() != null;
+
+    private static MethodBase TargetMethod() => Target()!;
+
+    private static bool Prefix(GameObject prefab) => prefab == null || !HeroGate.BlocksNow();
+}
+
+/// <summary>An enemy makes the hero invincible for a while (SetHeroInvincibilityV2).</summary>
+[HarmonyPatch]
+internal static class Gate_SetHeroInvincibilityV2 {
+    private static readonly Type? Action = AccessTools.TypeByName("HutongGames.PlayMaker.Actions.SetHeroInvincibilityV2");
+    private static readonly FieldInfo? Invincible = Action != null ? AccessTools.DeclaredField(Action, "Invincible") : null;
+
+    private static MethodBase? Target() => Action != null && Invincible != null ? AccessTools.DeclaredMethod(Action, nameof(FsmStateAction.OnEnter)) : null;
+
+    private static bool Prepare() => Target() != null;
+
+    private static MethodBase TargetMethod() => Target()!;
+
+    private static bool Prefix(FsmStateAction __instance) {
+        if (!(Invincible!.GetValue(__instance) is FsmBool on && on.Value) || !HeroGate.BlocksNow()) return true;
+        __instance.Finish();
+        return false;
     }
 }

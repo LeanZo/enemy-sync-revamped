@@ -8,7 +8,7 @@ namespace EnemySyncRevamped;
 /// <summary>SSMP client addon: wires SSMP's networking and player events to the enemy sync.</summary>
 public class ClientAddon : SSMP.Api.Client.ClientAddon {
     public const string AddonName = "EnemySyncRevamped";
-    public const string AddonVersion = "1.0.3";
+    public const string AddonVersion = "1.0.4";
 
     protected override string Name => AddonName;
     protected override string Version => AddonVersion;

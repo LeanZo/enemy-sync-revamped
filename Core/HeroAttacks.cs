@@ -37,6 +37,16 @@ public static class HeroAttacks {
     /// <summary>The states of <see cref="HeroWoundFsm"/> that hold the hero in a grab.</summary>
     public static bool IsHeldState(string? state) => state is "Hero Grab" or "Hero Grab Invuln";
 
+    /// <summary><see cref="HeroWoundFsm"/> is not doing anything to the hero.</summary>
+    public static bool IsIdleState(string? state) => string.IsNullOrEmpty(state) || state == "Idle";
+
+    /// <summary>
+    /// The state in which the Swamp Barnacle, chewing on the hero, asks whether the next bite kills.
+    /// If so it plays the kill, which has no way out: it counts on the hero being dead. (The other
+    /// enemies that ask this let the hero go, or have a way out.)
+    /// </summary>
+    public static bool IsLastBite(string? state) => state == "Chew Damage";
+
     /// <summary>An event that starts a strong hit, a grab or a stun in <see cref="HeroWoundFsm"/> (not one that ends it).</summary>
     public static bool TakesHero(string? eventName) {
         if (eventName == null) return false;

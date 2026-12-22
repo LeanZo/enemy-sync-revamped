@@ -65,6 +65,25 @@ public interface IHeroBody {
 
     /// <summary>After a revive: the hero is shown, animated and falls again, whatever happened while it was down.</summary>
     void RestoreBody();
+
+    /// <summary>
+    /// The game is doing something of its own with the hero, and must finish it: washing it back
+    /// from a deadly current, returning it from a hazard, or a boss's scene with the hero in it.
+    /// Moving or freezing the hero now would leave the screen black or the scene stuck.
+    /// </summary>
+    bool InGameScene { get; }
+
+    /// <summary>Whatever took the camera when the hero went down (some hazards and grabs do): it follows the hero again.</summary>
+    void FreeCamera();
+
+    /// <summary>
+    /// The hazard's hit was cancelled, so the game will never announce the hero's return from it:
+    /// hazards that wait for that start working again.
+    /// </summary>
+    void EndHazard();
+
+    /// <summary>What builds up on the hero until it hurts (cold, salt water) goes back to zero.</summary>
+    void ClearExposure();
 }
 
 public interface ICocoonHost {
@@ -104,6 +123,9 @@ public sealed class CocoonCore {
     public const float KillFallbackDelay = 0.75f;
     public const float KillGiveUpDelay = 6f;
 
+    /// <summary>The longest wait for the game to finish its own scene with the hero (they take under 4 seconds).</summary>
+    public const float GameSceneLimit = 8f;
+
     private readonly ICocoonHost _host;
     private readonly IHeroBody _hero;
     private readonly CocoonHealth _health = new();
@@ -122,6 +144,8 @@ public sealed class CocoonCore {
     private bool _killFallbackUsed;
     private bool _deathReported;
     private bool _enterInHazard;
+    private bool _hazardToEnd;
+    private double _gameSceneSince = -1;
     private bool _spriteHidden;
 
     public CocoonCore(ICocoonHost host, IHeroBody hero) {
@@ -139,6 +163,14 @@ public sealed class CocoonCore {
 
     /// <summary>The game's RegainControl is refused while cocooned, except for our own revive.</summary>
     public bool BlocksRegainControl => IsCocooned && !_allowRegainControl;
+
+    /// <summary>A lethal hit now would down the player instead of killing them (or they are down already).</summary>
+    public bool CatchesDeath {
+        get {
+            if (!_host.Active || _killInProgress || !_hero.Exists || _hero.Dead) return false;
+            return IsDown || (!_hero.MaskWillSave && CocoonRules.ShouldCocoon(_host.Settings.CocoonEnabled, _host.OtherStandingPlayers));
+        }
+    }
 
     #region Hooks
 
@@ -161,9 +193,14 @@ public sealed class CocoonCore {
     /// <summary>The hero is about to be damaged. True = ignore the damage completely.</summary>
     public bool BlockHeroDamage(bool terrainHazard, int damageAmount) {
         if (!_host.Active || _killInProgress) return false;
-        if (_phase == Phase.Pending) return true;
+        if (_phase == Phase.Pending) {
+            // The hit that downed the hero came first (a hazard that bites, then drags the hero in).
+            if (terrainHazard) _enterInHazard = true;
+            return true;
+        }
         if (IsCocooned) {
-            if (terrainHazard) MoveToSafety();
+            // Unless the game is already bringing the hero back itself.
+            if (terrainHazard && !GameHasHero()) MoveToSafety();
             return true;
         }
         if (_host.Now < _reviveInvulnerableUntil && !terrainHazard) return true;
@@ -187,7 +224,8 @@ public sealed class CocoonCore {
         bool broke = _health.ApplyStrike(packet.Damage);
         _hero.CocoonStruck(packet.Direction, _health.Fraction);
         _hero.PlayStrikeFeedback(packet.Direction);
-        if (broke) Revive();
+        // While the game moves the hero itself, the revive waits for it (see Update).
+        if (broke && !GameHasHero()) Revive();
         else SendStatus(CocoonStatus.Cocooned);
     }
 
@@ -203,6 +241,7 @@ public sealed class CocoonCore {
         ReportDeathStatus();
 
         if (_phase == Phase.None) {
+            _gameSceneSince = -1;
             if (_hero.OnSafeGround) {
                 _safeX = _hero.X;
                 _safeY = _hero.Y;
@@ -219,6 +258,20 @@ public sealed class CocoonCore {
 
         if (_hero.AcceptingInput) _hero.RelinquishControl();
         if (_spriteHidden) _hero.SetSpriteHidden(true);
+        // The cold and the salt must not keep hurting a downed player, nor down them again right after the revive.
+        _hero.ClearExposure();
+
+        if (GameHasHero()) {
+            // A current swept the cocoon away: let the game wash it back, then settle where that ends.
+            if (_phase == Phase.Locked) _hero.SetFrozen(false);
+            _phase = Phase.Settling;
+            _settleStart = now;
+            return;
+        }
+        if (_health.IsBroken) {
+            Revive();
+            return;
+        }
 
         if (_phase == Phase.Settling && (_hero.OnGround || now - _settleStart > SettleTimeout)) {
             if (!_hero.OnGround && _hasSafeGround) _hero.Teleport(_safeX, _safeY);
@@ -237,10 +290,26 @@ public sealed class CocoonCore {
     public void LateUpdate() {
         if (!_hero.Exists) return;
         if (_phase == Phase.Pending) {
+            // The cocoon appears once the game has finished its own scene with the hero.
+            if (!_hero.Dead && GameHasHero()) return;
             Enter();
-            return;
+        } else if (_phase == Phase.Locked) {
+            _hero.HoldAt(_lockX, _lockY);
         }
-        if (_phase == Phase.Locked) _hero.HoldAt(_lockX, _lockY);
+        if (!_hazardToEnd) return;
+        // Here and not at the hit itself, which the hazard's own script may still be in the middle of.
+        _hazardToEnd = false;
+        if (IsCocooned) _hero.EndHazard();
+    }
+
+    /// <summary>The game is moving the hero itself (see <see cref="IHeroBody.InGameScene"/>); never for longer than the limit.</summary>
+    private bool GameHasHero() {
+        if (!_hero.InGameScene) {
+            _gameSceneSince = -1;
+            return false;
+        }
+        if (_gameSceneSince < 0) _gameSceneSince = _host.Now;
+        return _host.Now - _gameSceneSince < GameSceneLimit;
     }
 
     private void ReportDeathStatus() {
@@ -294,6 +363,10 @@ public sealed class CocoonCore {
         } else if (_hero.TryGetHazardRespawn(out float x, out float y)) {
             _hero.Teleport(x, y);
         }
+        // Some hazards freeze the camera while they hold the hero. The game frees it when it brings
+        // the hero back, which does not happen for a cancelled hit.
+        _hero.FreeCamera();
+        _hazardToEnd = true;
         Lock();
     }
 
@@ -325,6 +398,11 @@ public sealed class CocoonCore {
     public void ForceReset(string reason, bool regainControl) {
         if (_phase == Phase.None) return;
         _host.Log($"Cocoon cleared: {reason}");
+        if (_phase == Phase.Pending) {
+            // Nothing was done to the hero yet, and the game may be in the middle of its own scene with it.
+            _phase = Phase.None;
+            return;
+        }
         _hero.RemoveCocoon(burst: false);
         Exit(regainControl && _hero.Exists);
     }
@@ -338,6 +416,7 @@ public sealed class CocoonCore {
             if (_spriteHidden) _hero.SetSpriteHidden(false);
             _hero.SetFrozen(false);
             if (regainControl) {
+                _hero.FreeCamera();
                 _allowRegainControl = true;
                 try {
                     _hero.RegainControl();

@@ -2,6 +2,8 @@
 
 An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) that makes players in the same room fight the same enemies. Enemies move, attack, take damage and die the same way on everyone's screen. It also adds a downed state: if you take a lethal hit while a teammate is still standing, you become a cocoon that they can hit to bring you back.
 
+**Tested game version: 1.1.33404**.
+
 ## Features
 
 - **Shared enemies and bosses.** Position, health, attacks and deaths are the same for everyone in the room.
@@ -19,7 +21,7 @@ An addon for [SSMP](https://github.com/Extremelyd1/SSMP) (Silksong Multiplayer) 
 
 ## Requirements
 
-- Hollow Knight: Silksong. This version was built and tested for game version 1.1.33404 (the update with the free DLC).
+- Hollow Knight: Silksong. This version was built and tested for game version 1.1.33404.
 - [BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/)
 - [SSMP](https://thunderstore.io/c/hollow-knight-silksong/p/SSMP/SSMP/) 0.3.1
 - **Every player, including the host, needs Enemy Sync Revamped, and the same version of it.**

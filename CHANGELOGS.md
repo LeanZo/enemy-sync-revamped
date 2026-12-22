@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.5 (2026-12-22)
+
+For game version 1.1.33404. Every player needs to update.
+
+### Fixed
+
+- After being downed by the sand worms in the Sands of Karak and revived, the camera stayed stuck in that place until you left the room. The void tendrils in the Abyss did the same, and the Swamp Barnacle could leave the camera looking up.
+- Some hazards stopped working for you after they downed you, until you entered the room again: the grinders in the Understore, the void tendrils in the Abyss, some cogs, and the spikes at the end of the Coral Tower.
+- The Swamp Barnacle stayed stuck in its last bite after it downed you. Now it lets go.
+- Falling on spikes right after an enemy's hit downed you mixed up the cocoon with the game's own return from the spikes. Now the cocoon appears when that return is finished.
+- Salt water that downed you downed you again right after every revive. Salt and cold are now cleared while you are a cocoon.
+- In water with a deadly current, the cocoon and the game's own return from the current worked against each other. Now the cocoon waits for the current.
+- When the Blue Angel's grab would have killed you, the boss stayed stuck and the fight could not go on. Now it ends its grab, you become a cocoon, and the fight continues with your teammate.
+
 ## 1.0.4 (2026-12-19)
 
 For game version 1.1.33404, the update with the free DLC. Every player needs to update.

@@ -41,6 +41,23 @@ public sealed class SimHero : IHeroBody {
     public bool AnimationStopped { get; private set; }
     public bool Gravity { get; private set; } = true;
 
+    /// <summary>The camera stopped following the hero.</summary>
+    public bool CameraHeld;
+
+    /// <summary>A hazard hit the hero and waits for the game to bring the hero back before it works again.</summary>
+    public bool HazardWaiting { get; private set; }
+
+    /// <summary>The game runs something of its own with the hero (a hazard's return, a boss's scene).</summary>
+    public bool InGameScene { get; private set; }
+
+    /// <summary>How often the addon moved, froze or released the hero in the middle of that.</summary>
+    public int SceneDisturbed { get; private set; }
+
+    /// <summary>Since game 1.1, standing in salt water: at 1 it takes all the health.</summary>
+    public bool InSaltWater;
+    public float Salt;
+    public const float SaltPerSecond = 0.5f;
+
     /// <summary>What other players and the camera see.</summary>
     public bool Visible => !SpriteHidden && !HiddenByGame;
 
@@ -63,9 +80,65 @@ public sealed class SimHero : IHeroBody {
     public void TakeDamage(int amount, bool terrainHazard = false) {
         if (Dead) return;
         if (_client.Cocoon.BlockHeroDamage(terrainHazard, amount)) return;
-        if (Protected && !_client.Cocoon.KillInProgress) return;
+        // Like the game: spikes and the like hurt through the invulnerability of an earlier hit.
+        if (Protected && !terrainHazard && !_client.Cocoon.KillInProgress) return;
         TakeHealthInternal(amount);
-        if (!Dead) InvulnerableUntil = _client.Now + 1.0;
+        if (Dead) return;
+        InvulnerableUntil = _client.Now + 1.0;
+        if (terrainHazard) ReturnFromHazard();
+    }
+
+    /// <summary>
+    /// The game brings a hero who survived a hazard back to safe ground (HeroController.DieFromHazard
+    /// and HazardRespawn): it stops the camera, fades out, moves the hero and gives everything back.
+    /// </summary>
+    public void ReturnFromHazard() {
+        InGameScene = true;
+        CameraHeld = true;
+        AcceptingInput = false;
+        _client.After(2.0, () => {
+            InGameScene = false;
+            if (Dead) return;
+            X = Y = 0;
+            CameraHeld = false;
+            HazardWaiting = false;
+            Salt = 0;
+            RegainControl();
+        });
+    }
+
+    /// <summary>A hazard that stops until the hero is back (the Understore's grinders, a cog).</summary>
+    public void Grind() {
+        HazardWaiting = true;
+        TakeDamage(1, terrainHazard: true);
+    }
+
+    /// <summary>
+    /// The sand worms of the Sands of Karak (the reported case) and the void tendrils of the Abyss: they
+    /// bite, stop the camera, drag the hero away and then deal a hazard hit, after which the game
+    /// brings the hero back.
+    /// </summary>
+    public void DraggedAway(double seconds = 0.6) {
+        HazardWaiting = true;
+        CameraHeld = true;
+        TakeQuickDamage(1);
+        if (seconds <= 0) TakeDamage(1, terrainHazard: true);
+        else _client.After(seconds, () => TakeDamage(1, terrainHazard: true));
+    }
+
+    /// <summary>A boss's scene with the hero in it (the Blue Angel's grab), until <see cref="EndScene"/>.</summary>
+    public void StartScene() {
+        InGameScene = true;
+        AcceptingInput = false;
+    }
+
+    public void EndScene() {
+        InGameScene = false;
+        RegainControl();
+    }
+
+    private void Touch() {
+        if (InGameScene) SceneDisturbed++;
     }
 
     /// <summary>The game's health loss (PlayerData.TakeHealth), including the mod's hook.</summary>
@@ -131,9 +204,16 @@ public sealed class SimHero : IHeroBody {
         MaskLeft = 1;
         Grabbed = HiddenByGame = AnimationStopped = false;
         Gravity = true;
+        CameraHeld = HazardWaiting = InGameScene = false;
+        Salt = 0;
     }
 
     public void Update(float dt) {
+        if (InSaltWater && !Dead) {
+            Salt = Math.Min(1f, Salt + SaltPerSecond * dt);
+            // Like HeroController.TickSaltEffect: every frame while it is full.
+            if (Salt >= 1f) TakeHealthInternal(Health);
+        }
         if (Dead || Frozen || OnGround || !Gravity) return;
         VelY -= 30f * dt;
         Y = Math.Max(Floor, Y + VelY * dt);
@@ -158,16 +238,19 @@ public sealed class SimHero : IHeroBody {
     public void TakeHealth(int amount) => TakeHealthInternal(amount);
 
     public void Teleport(float x, float y) {
+        Touch();
         X = x;
         Y = y;
     }
 
     public void SetFrozen(bool frozen) {
+        if (frozen) Touch();
         Frozen = frozen;
         if (frozen) VelY = 0;
     }
 
     public void HoldAt(float x, float y) {
+        Touch();
         X = x;
         Y = y;
     }
@@ -201,6 +284,12 @@ public sealed class SimHero : IHeroBody {
     }
 
     public void ReleaseGrab() => Release();
+
+    public void FreeCamera() => CameraHeld = false;
+
+    public void EndHazard() => HazardWaiting = false;
+
+    public void ClearExposure() => Salt = 0;
 
     public void RestoreBody() {
         Release();

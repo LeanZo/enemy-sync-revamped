@@ -47,7 +47,9 @@ internal static class Players {
         get {
             var hero = Hero;
             if (hero == null || hero.cState == null || hero.cState.dead) return false;
-            if (LocalCocoon.IsDown || IsPaused || GamePace.Stalled) return false;
+            // Not yet while the game finishes its own scene with the hero (see CocoonCore): the boss in
+            // that scene must see it through here before another player runs it.
+            if (LocalCocoon.IsCocooned || IsPaused || GamePace.Stalled) return false;
             return true;
         }
     }

@@ -148,6 +148,9 @@ public class CocoonScenarioTests {
 
         friend.GiveUpHeld = true;
         Assert.True(world.RunUntil(() => !friend.Cocoon.IsDown, 3), Describe(host, friend));
+        // Both ways were tried in the same frame: no waiting for a hit that cannot land.
+        Assert.Equal(1, friend.Hero.ForceDeathCalls);
+        Assert.False(friend.Cocoon.KillInProgress);
         world.Run(3);
 
         Assert.False(friend.Cocoon.IsDown);

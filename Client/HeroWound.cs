@@ -32,6 +32,14 @@ internal static class HeroWound {
         }
     }
 
+    /// <summary>No strong hit, grab or stun is going on.</summary>
+    public static bool IsIdle {
+        get {
+            var fsm = Fsm;
+            return fsm == null || HeroAttacks.IsIdleState(fsm.ActiveStateName);
+        }
+    }
+
     /// <summary>The game's own way out of a grab: shows the hero, turns gravity back on, ends the grab's invulnerability.</summary>
     public static void ForceRelease() {
         var fsm = Fsm;

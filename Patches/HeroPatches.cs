@@ -1,7 +1,10 @@
 using System;
+using System.Reflection;
 using EnemySyncRevamped.Client;
+using EnemySyncRevamped.Core;
 using GlobalEnums;
 using HarmonyLib;
+using HutongGames.PlayMaker;
 using UnityEngine;
 
 namespace EnemySyncRevamped.Patches;
@@ -24,6 +27,32 @@ internal static class Patch_HeroController_TakeDamage {
     private static bool Prefix(HeroController __instance, GameObject go, HazardType hazardType, int damageAmount, DamagePropertyFlags damagePropertyFlags) {
         if (HeroGate.BlocksNow()) return false;
         return !LocalCocoon.BlockHeroDamage(__instance, go, hazardType, damageAmount, damagePropertyFlags);
+    }
+}
+
+/// <summary>
+/// A boss that holds the hero asks whether its hit will kill, and then plays a kill that never ends,
+/// because the hero should be dead (the Blue Angel's grab, new in game 1.1). The cocoon catches that
+/// death: the answer is no, so the boss deals its hit, lets go and carries on with the fight.
+/// </summary>
+[HarmonyPatch]
+internal static class Patch_HeroController_WillDamageCauseDeath {
+    private static MethodBase? Target() => AccessTools.DeclaredMethod(typeof(HeroController), "WillDamageCauseDeath", new[] { typeof(int) });
+
+    private static bool Prepare() => Target() != null;
+
+    private static MethodBase TargetMethod() => Target()!;
+
+    private static void Postfix(ref bool __result) {
+        if (__result && LocalCocoon.CatchesDeath) __result = false;
+    }
+}
+
+/// <summary>The same for the Swamp Barnacle's last bite (see <see cref="HeroAttacks.IsLastBite"/>).</summary>
+[HarmonyPatch(typeof(HeroController), nameof(HeroController.IsHealthCritical))]
+internal static class Patch_HeroController_IsHealthCritical {
+    private static void Postfix(ref bool __result) {
+        if (__result && HeroAttacks.IsLastBite(FsmExecutionStack.ExecutingFsm?.ActiveStateName) && LocalCocoon.CatchesDeath) __result = false;
     }
 }
 

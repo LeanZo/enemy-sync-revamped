@@ -23,6 +23,9 @@ internal static class LocalCocoon {
     public static float GiveUpProgress => Core.GiveUpProgress;
     public static bool BlocksRegainControl => Core.BlocksRegainControl;
 
+    /// <summary>A lethal hit now would down the player, not kill them.</summary>
+    public static bool CatchesDeath => Core.CatchesDeath;
+
     public static bool InterceptHealthLoss(int amount) => Core.InterceptHealthLoss(amount);
 
     public static bool BlockHeroDamage(HeroController hero, GameObject? source, HazardType hazard, int damageAmount, DamagePropertyFlags flags) {
@@ -34,7 +37,9 @@ internal static class LocalCocoon {
             Log.ErrorOnce("cocoon-damage", e);
             damage = 0;
         }
-        return Core.BlockHeroDamage(IsTerrainHazard(hazard), damage);
+        bool terrain = IsTerrainHazard(hazard);
+        if (terrain) Hero.HazardSource = source;
+        return Core.BlockHeroDamage(terrain, damage);
     }
 
     /// <summary>
@@ -173,6 +178,9 @@ internal static class LocalCocoon {
         private bool _frozen;
         private GameObject? _killSource;
 
+        /// <summary>What dealt the last terrain hazard hit.</summary>
+        public GameObject? HazardSource;
+
         private static HeroController? Hc => Players.Hero;
 
         public bool Exists => Hc != null;
@@ -205,6 +213,26 @@ internal static class LocalCocoon {
         public bool AcceptingInput => Hc is { } hero && hero.acceptingInput;
         public float X => Hc != null ? Hc.transform.position.x : 0f;
         public float Y => Hc != null ? Hc.transform.position.y : 0f;
+
+        public bool InGameScene {
+            get {
+                var hero = Hc;
+                var state = hero != null ? hero.cState : null;
+                if (hero == null || state == null || state.dead) return false;
+                // Swept away by a deadly current, or on the way back from a hazard.
+                if (state.hazardDeath || state.hazardRespawning) return true;
+                // A boss's scene (the Blue Angel's grab): it hides, moves and protects the hero, and
+                // undoes that at its end. The hero's own script also protects it during any strong
+                // hit, but that one needs no waiting.
+                return hero.playerData.isInvincible && HeroWound.IsIdle;
+            }
+        }
+
+        public void FreeCamera() => HeroCamera.Release();
+
+        public void EndHazard() => Hazards.End(HazardSource);
+
+        public void ClearExposure() => Exposure.Clear(Hc);
 
         public void RelinquishControl() => Hc?.RelinquishControl();
         public void RegainControl() => Hc?.RegainControl();

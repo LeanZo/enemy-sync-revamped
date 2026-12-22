@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Loader;
 using EnemySyncRevamped.Core;
 using Mono.Cecil;
 using Xunit;
@@ -15,10 +14,7 @@ namespace EnemySyncRevamped.Tests;
 /// Checks the addon against the game installed on this computer, so a game update that breaks it
 /// shows up here instead of in someone's game. Where the game (or the built addon) is not found,
 /// for example on a build server, these tests say so in their output and check nothing.
-///
-/// The game folder is the default Steam one, or the folder in the SILKSONG_MANAGED environment
-/// variable. The addon is bin/Release/netstandard2.1/EnemySyncRevamped.dll (build it first), or
-/// the file in ENEMYSYNC_DLL.
+/// Where both are found: <see cref="InstalledGame"/>.
 /// </summary>
 public class InstalledGameTests {
     private readonly ITestOutputHelper _output;
@@ -27,29 +23,8 @@ public class InstalledGameTests {
         _output = output;
     }
 
-    private static readonly string? Managed = FindManaged();
-    private static readonly Lazy<Assembly?> GameCode = new(LoadGameCode);
-
-    private static string? FindManaged() {
-        string? folder = Environment.GetEnvironmentVariable("SILKSONG_MANAGED");
-        if (string.IsNullOrEmpty(folder)) {
-            folder = @"C:\Program Files (x86)\Steam\steamapps\common\Hollow Knight Silksong\Hollow Knight Silksong_Data\Managed";
-        }
-        return File.Exists(Path.Combine(folder, "Assembly-CSharp.dll")) ? folder : null;
-    }
-
-    private static Assembly? LoadGameCode() {
-        if (Managed == null) return null;
-        var context = new AssemblyLoadContext("installed-game");
-        context.Resolving += (ctx, name) => {
-            string path = Path.Combine(Managed, name.Name + ".dll");
-            return File.Exists(path) ? ctx.LoadFromAssemblyPath(path) : null;
-        };
-        return context.LoadFromAssemblyPath(Path.Combine(Managed, "Assembly-CSharp.dll"));
-    }
-
     private Assembly? Game() {
-        var game = GameCode.Value;
+        var game = InstalledGame.Code;
         if (game == null) _output.WriteLine("Silksong is not installed here: nothing checked.");
         return game;
     }
@@ -151,6 +126,14 @@ public class InstalledGameTests {
         Assert.Equal("FsmBool", invincible!.GetField("Invincible", any | BindingFlags.DeclaredOnly)?.FieldType.Name);
         Assert.NotNull(invincible.GetMethod("OnEnter", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly));
 
+        // The last hit of a boss's grab, and the salt water the cocoon washes off.
+        AssertParameters(hero.GetMethod("WillDamageCauseDeath", any, null, new[] { typeof(int) }, null), "damageAmount");
+        Assert.Equal(typeof(bool), hero.GetMethod("WillDamageCauseDeath", any)!.ReturnType);
+        Assert.NotNull(GameCalls.WithOptionalRest(hero, "ResetSaltEffect"));
+
+        // The cog that waits for the hero to come back (private in the game).
+        Assert.NotNull(GameCalls.WithOptionalRest(GameType(game, "CogMultiHitter"), "OnHeroHazardRespawn"));
+
         // The new child picker whose choice is shared.
         var picker = game.GetType("HutongGames.PlayMaker.Actions.GetRandomFromChildList");
         Assert.NotNull(picker);
@@ -169,29 +152,19 @@ public class InstalledGameTests {
     /// </summary>
     [Fact]
     public void TheAddon_OnlyUsesWhatTheInstalledGameHas() {
-        if (Managed == null) {
+        if (InstalledGame.Managed == null) {
             _output.WriteLine("Silksong is not installed here: nothing checked.");
             return;
         }
-        string? dll = FindAddon();
+        string? dll = InstalledGame.AddonFile;
         if (dll == null) {
             _output.WriteLine("The addon is not built (bin/Release/netstandard2.1/EnemySyncRevamped.dll): nothing checked.");
             return;
         }
-        var problems = AddonCheck.Run(Managed, dll, out int members, out int patches);
+        var problems = AddonCheck.Run(InstalledGame.Managed, dll, out int members, out int patches);
         _output.WriteLine($"{dll}: {members} game members used, {patches} patches checked");
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         Assert.True(members > 100 && patches > 30, "the check found too little to be real");
-    }
-
-    private static string? FindAddon() {
-        string? path = Environment.GetEnvironmentVariable("ENEMYSYNC_DLL");
-        if (!string.IsNullOrEmpty(path)) return File.Exists(path) ? path : null;
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "EnemySyncRevamped.csproj"))) dir = dir.Parent;
-        if (dir == null) return null;
-        path = Path.Combine(dir.FullName, "bin", "Release", "netstandard2.1", "EnemySyncRevamped.dll");
-        return File.Exists(path) ? path : null;
     }
 }
 

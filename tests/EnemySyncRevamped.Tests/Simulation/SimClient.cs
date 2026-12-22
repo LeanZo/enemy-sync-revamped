@@ -169,7 +169,7 @@ public sealed class SimClient : IClientHost, ICocoonHost {
     public double Now => _world.Now;
     public bool IsConnected => Connected;
     public int RemotePlayersInRoom => TeammatesInRoom.Count();
-    public bool HeroCanFight => !Hero.Dead && !Cocoon.IsDown && !Paused && !_pace.Stalled;
+    public bool HeroCanFight => !Hero.Dead && !Cocoon.IsCocooned && !Paused && !_pace.Stalled;
 
     public bool TryGetHeroPosition(out float x, out float y) {
         x = Hero.X;
